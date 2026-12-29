@@ -39,7 +39,7 @@ It does **not** read or upload your conversations, upload logs, change your Code
 - **Accidental deletion:** only the random folder created by that check, which carries a marker file, and sessions started inside it are removed; it never guesses by name. Uninstall removes only files this tool knows about and never deletes folders recursively.
 - **Windows system commands** are started by absolute path under `System32`.
 - **No hanging:** a child process that times out is ended together with its descendants.
-- **Hook:** reads local state, records what was shown and prints one message. It runs no checks, no network requests and no child processes.
+- **Hook:** runs when you send a message and before each Codex step. It reads local state, records which sessions it has seen and which alerts were shown, and prints a message. Codex passes it the content of the step, but it uses only the session ID, model name and event name and stores nothing else. It blocks a step only if you turned on auto-pause and degradation was confirmed. It runs no checks, no network requests and no child processes.
 
 ## Known limits
 

@@ -1,8 +1,8 @@
 {
-  "version": "0.4.1",
-  "tag": "v0.4.1",
+  "version": "0.5.0",
+  "tag": "v0.5.0",
   "sha256": {
-    "SKILL.md": "af5fb426cd6a8a23135bf817ffcaeb3f66140a99af9eb585125e062028e2f6f5",
-    "scripts/iqwatch.mjs": "6984fb40bebbc02c20c95f8dca66f575d72f7d0aac8e7ca3d00742ddbd26316b"
+    "SKILL.md": "690d5e9e64b8fa8e2ef11f39018412d74ceb2f9b0e4a3c22df2294e78c83a9d0",
+    "scripts/iqwatch.mjs": "32a7f4153039f9a88e92439a0097718d4c351c20fa499e0b1c61eeaae3266a4c"
   }
 }

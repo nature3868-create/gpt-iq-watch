@@ -20,7 +20,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 
-const VERSION = "0.4.1";
+const VERSION = "0.5.0";
 const REPO = "nature3868-create/gpt-iq-watch";
 // 指纹工具锁定在检查过的版本，不自动追 latest。升级随本项目发版。
 const LMFPD_VERSION = "0.0.1798362307477";
@@ -82,7 +82,7 @@ function writeAtomic(f, data, mode = 0o600) { // 先写临时文件再改名，�
 }
 const writeJSON = (f, v) => writeAtomic(f, JSON.stringify(v, null, 2));
 const patchState = (p) => { const s = { ...readJSON(F.state, {}), ...p }; writeJSON(F.state, s); return s; };
-const conf = () => ({ channel: "codex", everyMin: 5, pausedUntil: null, api: null, source: null, ...readJSON(F.conf, {}) });
+const conf = () => ({ channel: "codex", everyMin: 5, pausedUntil: null, api: null, source: null, onDegraded: "notify", ...readJSON(F.conf, {}) });
 const out = (o) => console.log(typeof o === "string" ? o : JSON.stringify(o, null, 2));
 const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
 const xml = (s) => String(s).replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[c]));
@@ -504,7 +504,7 @@ function decideAlert({ prev, patch, verdict, model, fp, error, silent }) { // si
   const quiet = silent || Math.min(...["degraded", "suspect", "recovered", "error"].map(since)) < ALERT_GAP;
   const raise = (kind, title, body) => {
     notify(title, body); sent[kind] = Date.now();
-    patch.sent = sent; patch.alert = { at: Date.now(), kind, text: `${title}${T("：", ": ")}${body}` };
+    patch.sent = sent; patch.alert = { at: Date.now(), kind, model: model || null, text: `${title}${T("：", ": ")}${body}` };
   };
   if (verdict === "error") {
     patch.okStreak = 0; if (prev.alert?.kind === "recovered") patch.alert = null; // 失败会打断「连续两次通过」，「恢复正常」也不再适用
@@ -527,6 +527,9 @@ function decideAlert({ prev, patch, verdict, model, fp, error, silent }) { // si
     raise("recovered", T(`✅ ${model} 恢复正常`, `✅ ${model} is back to normal`), T("「叮咚鸡」又能答出「大狗叫」了。", "It answers the cue correctly again.")); patch.tellRecovery = false;
   }
 }
+// 用户开了「降智自动暂停」，并且最近 6 小时内确认过降智，才返回那条提醒。API 通道测的不是 Codex 任务在用的线路，不拦
+const pauseAlert = (c, st) => (c.onDegraded === "pause" && c.channel === "codex" && !isPaused(c) && st.alert?.kind === "degraded" && Date.now() - st.alert.at < 6 * 60 * MIN ? st.alert : null);
+const pauseText = (a) => T(`降智监测：${a.model || "当前模型"} 已降智，用户设置了自动暂停。请停下当前任务，不要再调用任何工具，也不要换别的办法继续；告诉用户做到了哪一步、还剩什么，等用户说「继续」再接着做。`, `GPT IQ Watch: ${a.model || "the current model"} looks degraded and the user turned on auto-pause. Stop the current task, do not call any more tools or look for another way to continue. Tell the user what is done and what is left, and wait until they say "continue".`);
 // 换了检测线路，之前的提醒状态不再适用
 const resetVerdict = () => patchState({ route: (Number(readJSON(F.state, {}).route) || 0) + 1, last: null, verdict: null, model: null, at: null, alert: null, tellRecovery: false, okStreak: 0, errCount: 0, errAlerted: false });
 
@@ -725,29 +728,39 @@ const cmds = {
     await check();
     await updateCheck();
   },
-  // Codex hook 入口：只把已有的结论显示到对话里。不检测、不联网、不启动子进程，几十毫秒退出
+  // 给没装钩子的会话用：模型在任务中途自己来问「要不要停」。只读
+  guard() { const a = pauseAlert(conf(), readJSON(F.state, {})); out(a ? { pause: true, at: a.at, message: pauseText(a) } : { pause: false }); },
+  // Codex hook 入口：把已有的结论显示到对话里；用户开了「自动暂停」时，拦下降智前就在跑的任务的下一步。不检测、不联网、不启动子进程，几十毫秒退出
   hook() {
     if (process.env.IQWATCH_INNER) return;
     let input = {}; try { input = JSON.parse(fs.readFileSync(0, "utf8") || "{}"); } catch {}
     const sid = typeof input?.session_id === "string" ? "s:" + input.session_id.slice(0, 80) : "default";
-    const h = { seenAt: 0, shown: {}, ...readJSON(F.hook, {}) }; let dirty = false;
+    const h = { seenAt: 0, shown: {}, seen: {}, ...readJSON(F.hook, {}) }; let dirty = false;
+    if (!h.seen || typeof h.seen !== "object") h.seen = {};
+    if (!h.seen[sid]) { h.seen[sid] = { first: Date.now(), ack: 0 }; dirty = true; }
     if (!h.shown || typeof h.shown !== "object") h.shown = {};
     if (Date.now() - h.seenAt > MIN) { h.seenAt = Date.now(); dirty = true; }
-    const msgs = [];
+    const msgs = []; let deny = null;
     if (!isPaused(conf())) {
-      const st = readJSON(F.state, {});
+      const st = readJSON(F.state, {}); const a = pauseAlert(conf(), st), me = h.seen[sid];
+      // 只停降智之前就在跑、而且用的是同一个模型的任务。用户之后又发了话（比如「继续」），就是他决定接着跑，不再拦
+      if (a && me.first < a.at && me.ack !== a.at && !(a.model && input?.model && input.model !== a.model)) {
+        if (input?.hook_event_name === "UserPromptSubmit") { me.ack = a.at; dirty = true; } else if (input?.hook_event_name === "PreToolUse") deny = pauseText(a);
+      }
       if (st.alert?.at && Date.now() - st.alert.at < 6 * 60 * MIN && h.shown[sid] !== st.alert.at) { msgs.push(plain(st.alert.text)); h.shown[sid] = st.alert.at; dirty = true; }
       if (st.updateAvailable && h.updateShown !== st.updateAvailable) { msgs.push(T(`降智监测有新版本 ${safeId(st.updateAvailable)}（当前 ${VERSION}），说「更新降智监测」即可升级。`, `GPT IQ Watch ${safeId(st.updateAvailable)} is available (you have ${VERSION}). Say "update IQ watch" to upgrade.`)); h.updateShown = st.updateAvailable; dirty = true; }
     }
-    if (dirty) { const ks = Object.keys(h.shown); for (const k of ks.slice(0, Math.max(0, ks.length - 30))) delete h.shown[k]; writeJSON(F.hook, h); }
-    if (msgs.length) process.stdout.write(JSON.stringify({ systemMessage: msgs.join("\n") }));
+    if (dirty) { const ks = Object.keys(h.shown); for (const k of ks.slice(0, Math.max(0, ks.length - 30))) delete h.shown[k]; const ss = Object.keys(h.seen); for (const k of ss.slice(0, Math.max(0, ss.length - 200))) delete h.seen[k]; writeJSON(F.hook, h); }
+    const o = {}; if (msgs.length) o.systemMessage = msgs.join("\n");
+    if (deny) o.hookSpecificOutput = { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: deny };
+    if (msgs.length || deny) process.stdout.write(JSON.stringify(o));
   },
   async check() { out(await check()); },
   status() {
     const c = conf(); const n = Math.min(200, parseInt(opt("--last", "5"), 10) || 5);
     let recent = []; try { recent = fs.readFileSync(F.log, "utf8").trim().split("\n").slice(-n).map((l) => JSON.parse(l)); } catch {}
     const st = readJSON(F.state, {}); const h = readJSON(F.hook, {});
-    out({ version: VERSION, timer: timerInstalled() ? T(`已开启（上次运行 ${st.lastTick || "还没有"}）`, `on (last run ${st.lastTick || "never"})`) : T("未开启（运行 install）", "off (run install)"), channel: c.channel, everyMin: c.everyMin, paused: isPaused(c) ? c.pausedUntil : false,
+    out({ version: VERSION, timer: timerInstalled() ? T(`已开启（上次运行 ${st.lastTick || "还没有"}）`, `on (last run ${st.lastTick || "never"})`) : T("未开启（运行 install）", "off (run install)"), channel: c.channel, everyMin: c.everyMin, onDegraded: c.onDegraded === "pause" ? T("提醒，并自动暂停任务", "alert and pause tasks") : T("只提醒", "alert only"), paused: isPaused(c) ? c.pausedUntil : false,
       api: c.api ? { ...c.api, key: apiKey(c.api) ? T("已设置", "set") : T("未设置（或地址变了，需重新 set-key）", "not set (or the endpoint changed; run set-key again)") } : null,
       hook: h.seenAt ? T(`已生效（最近 ${new Date(h.seenAt).toISOString()}）`, `active (last seen ${new Date(h.seenAt).toISOString()})`) : T("未信任（可选：到 Codex 设置 > Hooks 信任后，降智提醒会显示在对话里）", "not trusted (optional, plugin install only: trust it in Codex Settings > Hooks to see alerts in the chat)"),
       codexActive: codexActive((c.everyMin + 1) * MIN), updateAvailable: st.updateAvailable || null,
@@ -763,9 +776,13 @@ const cmds = {
       if (opt("--channel") === "api") checkApi(c.api);
       c.channel = opt("--channel");
     }
+    if (opt("--on-degraded")) {
+      if (!["pause", "notify"].includes(opt("--on-degraded"))) throw new Error(T("--on-degraded 只能是 pause 或 notify", "--on-degraded must be pause or notify"));
+      c.onDegraded = opt("--on-degraded");
+    }
     writeJSON(F.conf, c); if (opt("--channel")) resetVerdict();
     if (c.everyMin !== was && timerInstalled()) registerTimer(c.everyMin);
-    out({ lang: c.lang, channel: c.channel, everyMin: c.everyMin });
+    out({ lang: c.lang, channel: c.channel, everyMin: c.everyMin, onDegraded: c.onDegraded });
   },
   "set-api"() {
     const preset = opt("--preset", "openai"); if (!Object.hasOwn(PRESETS, preset)) throw new Error(T("--preset 只能是 openai / openrouter / custom", "--preset must be openai / openrouter / custom"));

@@ -366,6 +366,24 @@ test("直接查出降智会打断「连续两次通过」；检测途中换了�
   assert.equal(state().last, null); assert.equal(state().alert, null);
 });
 
+test("插件的钩子配置完整", () => {
+  const h = JSON.parse(fs.readFileSync(path.join(path.dirname(SCRIPT), "../../../hooks/hooks.json"), "utf8")).hooks;
+  assert.deepEqual(Object.keys(h), ["UserPromptSubmit", "PreToolUse"]); for (const e of Object.values(h)) assert.match(e[0].hooks[0].command, /iqwatch\.mjs" hook$/);
+});
+
+test("自动暂停：默认只提醒；打开后只拦降智前就在跑的同模型任务，用户说继续就放行", { skip }, () => {
+  const ev = (hook_event_name, session_id, model = "gpt-6.3-astra") => { const r = iq(["hook"], {}, JSON.stringify({ hook_event_name, session_id, model })); return r.stdout ? JSON.parse(r.stdout) : {}; };
+  const denied = (o) => o.hookSpecificOutput?.permissionDecision === "deny";
+  ev("UserPromptSubmit", "old"); ev("UserPromptSubmit", "other");
+  iq(["check", ...M], { FAKE_REPLIES: "[]", FAKE_FP: "gpt-6-astra" });
+  let o = ev("PreToolUse", "old"); assert.match(o.systemMessage, /已降智/); assert.equal(denied(o), false); assert.equal(iq(["guard"]).json.pause, false);
+  assert.equal(iq(["set", "--on-degraded", "pause"]).json.onDegraded, "pause"); assert.equal(iq(["guard"]).json.pause, true);
+  o = ev("PreToolUse", "old"); assert.ok(denied(o)); assert.match(o.hookSpecificOutput.permissionDecisionReason, /停下当前任务/); assert.ok(denied(ev("PreToolUse", "old")), "没说继续之前一直拦");
+  assert.equal(denied(ev("PreToolUse", "other", "gpt-6-nova")), false, "别的模型不拦"); assert.equal(denied(ev("PreToolUse", "new")), false, "之后新开的不拦");
+  ev("UserPromptSubmit", "old"); assert.equal(denied(ev("PreToolUse", "old")), false, "用户说继续就放行");
+  iq(["set", "--on-degraded", "notify"]); assert.equal(denied(ev("PreToolUse", "other")), false); assert.equal(iq(["set", "--on-degraded", "x"]).status, 1);
+});
+
 test("只删自己的测试会话，不碰用户项目（哪怕目录名带 gpt-iq-watch-）", { skip }, () => {
   const keep = [
     userSession("rollout-user-2.jsonl", "/Users/someone/code/gpt-iq-watch-main"),

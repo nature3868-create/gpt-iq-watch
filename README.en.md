@@ -15,7 +15,40 @@ Long tasks run for hours. The worst part of a degraded model is that **it can ha
 - **One check is not enough.** A good result before you start says nothing about half an hour later.
 - **Checking by hand is not realistic.** Nobody can work and send a test prompt every few minutes, let alone keep running benchmark questions.
 
-So this keeps testing during the task. It stays silent when all is well and sends a system notification when something is wrong.
+So this keeps testing during the task. It stays silent when all is well, sends a system notification when something is wrong, and can pause your tasks if you want.
+
+> In our own experience, a degraded account needs **24 hours or more to cool down** before it may return to normal. The sooner you know, the less work is wasted.
+
+## What it looks like
+
+One sentence before you start. Screenshots are from the Chinese interface; it replies in English if you write in English.
+
+<img src="docs/images/start.png" width="560" alt="Asking Codex to turn on monitoring and pause tasks if degraded">
+
+If degradation is found during a task, a notification pops up (both versions):
+
+<img src="docs/images/notice.png" width="420" alt="System notification: gpt-6.3-astra is degraded">
+
+With the plugin version and auto-pause turned on, the task stops before its next step:
+
+<img src="docs/images/en/hook-pause.png" width="560" alt="The hook blocks the next step and the task pauses">
+
+<details>
+<summary>More screenshots: a manual check, a fingerprint check, status, pause and resume</summary>
+
+<img src="docs/images/check.png" width="480" alt="Manual check: not degraded">
+
+Three misses, so the fingerprint was checked. It still matched the selected model, so this does not count as degraded:
+
+<img src="docs/images/fingerprint.png" width="480" alt="Three misses; fingerprint looks most like GPT-6.3-Astra, 97.5%">
+
+<img src="docs/images/status.png" width="480" alt="Status">
+
+<img src="docs/images/pause-resume.png" width="480" alt="Pause for 2 hours, then resume">
+
+</details>
+
+*The notification was triggered by hand for the screenshot, with text from a real check. The hook image is an illustration based on the tested flow. The rest are real screenshots from Codex.*
 
 ## How it checks
 
@@ -27,13 +60,26 @@ Why a meme? It is fast, usually done in 10 to 20 seconds. Asking for a drawing, 
 
 The method comes from the degradation checks we run on our own API relay, where in our experience it has been close to 100% effective. That is our own experience, not a published benchmark, and your results may differ.
 
-<img src="docs/images/en/degraded.png" width="680" alt="Three misses, and the fingerprint looks like gpt-5.6-luna: degraded">
-
 ## When it runs, when it stops
 
-- **It is on once installed.** There is nothing to switch on each time. Start a task and it checks alongside.
-- **When the task ends or you quit Codex, it stops too.** One last check may still run within about 6 minutes.
-- **To turn it off for a while**, say "pause IQ watch". Say "resume IQ watch" to turn it back on.
+- **Start:** tell Codex "I'm starting a long task, turn on IQ watch". Once on, it stays on; you do not need to say it every time.
+- **During the task:** it keeps checking in the background for as long as the task runs, every 5 minutes by default.
+- **End:** when the task ends or you quit Codex, it stops too. One last check may still run within about 6 minutes.
+- **Not now:** say "pause IQ watch", and "resume IQ watch" to turn it back on.
+
+## When degradation is found: alert, or pause your tasks
+
+**By default it only alerts you.** Tasks keep running and you decide what to do.
+
+To have tasks stop by themselves, say "**pause my tasks if degraded**". To go back, say "alert only".
+
+| | Skill | Plugin (with a hook) |
+|---|---|---|
+| System notification | Yes | Yes |
+| Alert inside the Codex chat | No | Yes |
+| Auto-pause | Only the session where you turned it on. Codex checks between stages by itself, so stopping is not guaranteed | Every running task that uses the same model, blocked before its next step |
+
+Nothing is lost when a task pauses; say "continue" to carry on. A command that is already running finishes first.
 
 ## Do I need to install anything for fingerprinting?
 
@@ -87,9 +133,9 @@ Windows (PowerShell):
 </details>
 
 <details>
-<summary>Want alerts inside the Codex chat too? Use the plugin version with a hook</summary>
+<summary>Want auto-pause for every task, and alerts inside the chat? Use the plugin version with a hook</summary>
 
-The checks are identical. The plugin adds a hook that also shows alerts in your Codex chat. Install **either this or the skill above, not both**.
+The checks are identical. The plugin adds a hook: before each step, Codex looks for a degradation alert and shows it in the chat. If auto-pause is on, it blocks that step. Install **either this or the skill above, not both**.
 
 ```bash
 codex plugin marketplace add nature3868-create/gpt-iq-watch
@@ -112,6 +158,8 @@ Just tell Codex:
 
 | You say | It does |
 |---|---|
+| I'm starting a long task, turn on IQ watch | Turns it on and checks once |
+| Pause my tasks if degraded / alert only | Turns auto-pause on or off (default: alert only) |
 | Check if GPT is degraded | Checks now |
 | IQ watch status | Shows whether it is on, and recent results |
 | Pause IQ watch for 2 hours / resume IQ watch | Pauses, resumes |
@@ -135,7 +183,7 @@ See [SECURITY.en.md](SECURITY.en.md) for exactly what it does and its known limi
 - **Results are for reference only.** This is a small open-source project. The quick screen is a rule of thumb and the fingerprint is a statistical comparison. Both can be wrong or miss things, and neither proves which model answered.
 - **It uses quota.** Each round is about 7.7k tokens, mostly cached. At the default interval, an hour of continuous use costs roughly 90k to 180k tokens. Use a longer interval to spend less.
 - **It tests your account, not the chat in front of you.** It opens its own session with the model in your Codex configuration, which may differ from one you picked by hand in a chat.
-- **What has been tested:** the main flow on macOS; install, scheduling and uninstall on Windows, but not yet a full check with the current version; the API key channel only against a simulated server. How the plugin version's alerts look inside a chat has not been verified.
+- **What has been tested:** the main flow on macOS; install, scheduling and uninstall on Windows, but not yet a full check with the current version; the API key channel only against a simulated server. Auto-pause was tested with the real Codex program and a simulated model, and it blocks as intended. It has not yet been seen acting on a real degradation in the desktop app, nor has the look of the in-chat alert.
 
 ## Credits
 

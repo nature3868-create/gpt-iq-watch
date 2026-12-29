@@ -6,7 +6,9 @@
 
 You ask Codex to change one file, check the diff, and let it handle the rest. If GPT starts slipping halfway through, you might come back to a dozen files that need a second look.
 
-We turned the checks we use at [ABC API](https://abcapi.net), our API relay, into an open-source Codex skill. **By default, it checks every five minutes while you use Codex and sends a desktop notification if something looks off.** Your task keeps running unless you choose to pause it.
+We turned the checks we use at [ABC API](https://abcapi.net), our API relay, into an open-source Codex skill. With the setup below, it runs a background check **every 15 minutes** while you use Codex.
+
+For tasks that take hours, that gives you near-real-time monitoring. If something looks off, you get a desktop notification. Your task keeps running unless you choose to pause it.
 
 You’re welcome to try our self-managed GPT and Claude account pools at [abcapi.net](https://abcapi.net).
 
@@ -17,15 +19,15 @@ Sign in to Codex on macOS or Windows. You'll need [Node.js](https://nodejs.org) 
 **Paste both lines into Codex once.**
 
 ```text
-Install and turn on this skill using “Manual install” in README.en.md.
+Follow “Manual install” in README.en.md to install this skill and turn on checks every 15 minutes.
 https://github.com/nature3868-create/gpt-iq-watch
 ```
 
-Then **open a new chat** and ask for “IQ watch status”. Check that scheduled monitoring is on and hasn't been paused.
+Then **open a new chat** and ask for “IQ watch status”. Check that monitoring is on, the interval is 15 minutes, and checks aren’t paused.
 
-For a quick check before you start, say “Check if GPT is degraded”. Once monitoring is on, you don't have to ask again for each new task.
+Already installed it? Just say “Set IQ watch to check every 15 minutes”. To run a check right away, say “Check if GPT is degraded”.
 
-Checks count toward your Codex quota. We've seen roughly 7,700 tokens per round, and one check can take several rounds. To use less, say “Check every 10 minutes”.
+Checks count toward your Codex quota. We've seen roughly 7,700 tokens per round, and one check can take several rounds. To use less, increase the interval between checks.
 
 ## What to look at after an alert
 
@@ -76,18 +78,22 @@ codex plugin add gpt-iq-watch@gpt-iq-watch
 Replace `<path>` below with the installation path printed by the second command, then run it.
 
 ```bash
-node "<path>/skills/gpt-iq-watch/scripts/iqwatch.mjs" install --lang en
+node "<path>/skills/gpt-iq-watch/scripts/iqwatch.mjs" install --lang en --every 15
 ```
 
 Finally, trust `gpt-iq-watch` in Codex **Settings → Hooks**. You may need to do this again after plugin updates. If macOS cannot find `codex`, it is at `/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex`.
 
 </details>
 
-## How does it tell?
+## How detection works
 
-The first test is a Chinese call and response. The skill sends “叮咚鸡” and gives GPT up to three tries to reply with “大狗叫”. One match is enough to pass.
+**Why start with a short prompt?** It’s fast. The skill sends the first half of a Chinese call and response, “叮咚鸡”. If GPT replies with “大狗叫”, the check passes. A quick match usually takes 10 to 20 seconds. If GPT misses the cue, it gets two more tries.
 
-After three misses, the skill asks a few fixed questions and compares the answers with samples from different models. That's the fingerprint check. It reports “degraded” only when another model is a clearly better match. If the fingerprint check fails to run, you may see a “possibly degraded” alert instead.
+**Why not go straight to fingerprinting?** For a one-off check, just say “Check the fingerprint directly”. Each run sends a set of fixed questions. Running them back to back uses more of your quota, and [a sudden spike in requests](https://help.openai.com/en/articles/10471992-why-am-i-receiving-a-suspicious-activity-alert) could trigger a security alert on your account. We’ve also wondered whether repeated testing might itself make GPT perform worse. We haven’t established that it does.
+
+**Why not use the pelican test?** Asking GPT to draw [a pelican riding a bicycle](https://simonwillison.net/2024/oct/25/pelicans-on-a-bicycle/) in SVG gives you a picture you can judge at a glance. But waiting for GPT to write the entire SVG each time makes it too slow for frequent checks.
+
+**The skill automatically checks the fingerprint only after three misses.** It compares GPT’s answers with samples from different models. It reports “degraded” only when another model is a clearly better match. If the fingerprint check fails to run, you may see a “possibly degraded” alert instead.
 
 <details>
 <summary>An example that passed after three misses</summary>
@@ -115,6 +121,8 @@ To remove that data too, ask Codex to delete the settings, logs, and API key whe
 <details>
 <summary>Manual install</summary>
 
+The commands below use `--every 15` to set a 15-minute interval. On a fresh install, the default without this option is 5 minutes.
+
 **macOS Terminal**
 
 ```bash
@@ -122,7 +130,7 @@ src="$(mktemp -d)" &&
   git clone --depth 1 https://github.com/nature3868-create/gpt-iq-watch "$src/repo" &&
   mkdir -p ~/.codex/skills &&
   cp -R "$src/repo/skills/gpt-iq-watch" ~/.codex/skills/ &&
-  node ~/.codex/skills/gpt-iq-watch/scripts/iqwatch.mjs install --lang en
+  node ~/.codex/skills/gpt-iq-watch/scripts/iqwatch.mjs install --lang en --every 15
 ```
 
 **Windows PowerShell**
@@ -135,7 +143,7 @@ src="$(mktemp -d)" &&
   if ($LASTEXITCODE) { throw "Download failed" }
   New-Item -ItemType Directory -Force "$HOME\.codex\skills" | Out-Null
   Copy-Item -Recurse -Force "$src\skills\gpt-iq-watch" "$HOME\.codex\skills\"
-  node "$HOME\.codex\skills\gpt-iq-watch\scripts\iqwatch.mjs" install --lang en
+  node "$HOME\.codex\skills\gpt-iq-watch\scripts\iqwatch.mjs" install --lang en --every 15
   if ($LASTEXITCODE) { throw "Installation did not finish; see the message above" }
 }
 ```
@@ -145,7 +153,7 @@ src="$(mktemp -d)" &&
 <details>
 <summary>What happens when I quit Codex?</summary>
 
-The scheduler stays installed. It looks for recent session activity before sending any test prompts. With the default interval, one last check may run within about six minutes of quitting. Checks then wait for new activity.
+The scheduler stays installed, but it only sends test prompts if you’ve used Codex recently. With a 15-minute interval, another check may run within about 16 minutes of quitting. Checks resume when you use Codex again.
 
 </details>
 

@@ -16,7 +16,9 @@ You’re welcome to try our self-managed GPT and Claude account pools at [abcapi
 
 Sign in to Codex on macOS or Windows. You'll need [Node.js](https://nodejs.org) 22 or later and Git. Your Codex login is enough. No API key required.
 
-**Paste both lines into Codex once.**
+**Choose one installation.** The standalone skill gives you desktop notifications. For in-chat alerts or automatic pausing across tasks on the same model, use the [plugin with hooks](#hooks-and-auto-pause).
+
+**To install the standalone skill, paste both lines into Codex.**
 
 ```text
 Follow “Manual install” in README.en.md to install this skill and turn on checks every 5 minutes.
@@ -54,21 +56,20 @@ Try “I'm starting a long task, turn on IQ watch”. You can ask for auto-pause
 
 </details>
 
-## Can it pause my work automatically?
+## Hooks and auto-pause
 
-Yes. Say “**Pause my tasks if degraded**”. To turn it off, say “Alert only”.
+By default, you only get alerts. To turn on auto-pause, say “**Pause my tasks if degraded**”. To turn it off, say “Alert only”.
 
 - **With the skill installed as above**, Codex checks between stages in the current chat. It can miss a pause and can't stop work in other chats.
-- **With the plugin installed and its hook enabled**, alerts also appear in chat. With auto-pause on, tasks already running on the same model stop before their next tool call. Commands in progress finish first.
+- **With the plugin installed and its hooks trusted**, alerts also appear in chat. The hooks read the latest result without running another test. With auto-pause on, tasks already running on the same model when degradation was detected stop before their next tool call. Commands in progress finish first.
 
 Say “Continue” to resume. Sending any new message in that chat clears the plugin's block for that alert.
 
-<details>
-<summary>See an example and install the plugin</summary>
-
 <img src="docs/images/en/hook-pause.png" width="560" alt="Illustration of the hook pausing a task before a tool call">
 
-This illustration follows the tested flow. Choose either the plugin or the standalone skill.
+*Illustration of the hook stopping the next tool call, based on the tested flow.*
+
+### Install the plugin with hooks
 
 ```bash
 codex plugin marketplace add nature3868-create/gpt-iq-watch
@@ -81,9 +82,9 @@ Replace `<path>` below with the installation path printed by the second command,
 node "<path>/skills/gpt-iq-watch/scripts/iqwatch.mjs" install --lang en
 ```
 
-Finally, trust `gpt-iq-watch` in Codex **Settings → Hooks**. You may need to do this again after plugin updates. If macOS cannot find `codex`, it is at `/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex`.
+Finally, trust `gpt-iq-watch` in Codex **Settings → Hooks**. You may need to do this again after plugin updates.
 
-</details>
+If macOS cannot find `codex`, it is at `/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex`.
 
 ## How detection works
 

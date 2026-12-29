@@ -16,7 +16,9 @@
 
 Mac 和 Windows 都能用。先登录 Codex，装好 Git 和 [Node.js](https://nodejs.org)（22 或更高版本）。不用填 API Key。
 
-**第一次用，把这两行一起发给 Codex。**
+**两种装法选一种。** 只需要桌面通知，装普通版就够了。想在对话里收到提醒，或让同一模型的多个任务自动暂停，选[带钩子（Hooks）的插件版](#钩子与自动暂停)。
+
+**装普通版，把这两行一起发给 Codex。**
 
 ```text
 请按 README 里的「手动安装」步骤帮我安装并开启降智监测，每 5 分钟测一次。
@@ -54,21 +56,20 @@ https://github.com/nature3868-create/gpt-iq-watch
 
 </details>
 
-## 能让任务自己停下来吗？
+## 钩子与自动暂停
 
-可以。对 Codex 说「**降智了就自动暂停任务**」。想改回来就说「只提醒，不要暂停」。
+默认只提醒。想让任务自动停下来，对 Codex 说「**降智了就自动暂停任务**」。想改回来就说「只提醒，不要暂停」。
 
 - **普通版**只管当前对话。得靠 Codex 在任务间隙主动检查，有时来不及停。
-- **插件版**需要你在设置里信任钩子（Hooks）。开启自动暂停后，正在用同一模型的任务会在下次调用工具前停下，对话里也会有提醒。已经开始的命令会跑完。
+- **插件版**在你信任钩子（Hooks）后，还会在对话里提醒你。钩子只读最近的检测结果。开启自动暂停后，降智前就在跑、用同一模型的任务会在下次调用工具前停下。已经开始的命令会跑完。
 
 想接着做就说「继续」。如果用的是插件版，**在暂停的对话里发任何新消息，都会解除这次拦截**。
 
-<details>
-<summary>查看插件暂停示意图和安装方法</summary>
-
 <img src="docs/images/zh/hook-pause.png" width="560" alt="按测试流程绘制的示意图，插件在下一次工具调用前暂停任务">
 
-这张图是按测试流程画的。插件和普通 skill 选一种安装就好。
+*钩子拦下下一次工具调用的示意图，按实测流程绘制。*
+
+### 安装带钩子的插件版
 
 ```bash
 codex plugin marketplace add nature3868-create/gpt-iq-watch
@@ -81,9 +82,9 @@ codex plugin add gpt-iq-watch@gpt-iq-watch
 node "<路径>/skills/gpt-iq-watch/scripts/iqwatch.mjs" install --lang zh
 ```
 
-最后到 Codex **设置 → Hooks** 信任 `gpt-iq-watch`，插件更新后可能要再点一次。找不到 `codex` 命令时，macOS 上它在 `/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex`。
+最后到 Codex **设置 → Hooks** 信任 `gpt-iq-watch`，插件更新后可能要再点一次。
 
-</details>
+找不到 `codex` 命令时，macOS 上它在 `/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex`。
 
 ## 检测原理
 

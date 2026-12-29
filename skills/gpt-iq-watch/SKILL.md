@@ -30,7 +30,7 @@ description: GPT 实时降智监测。用户用 Codex 跑任务时在后台持�
 
 任何两次提醒至少间隔 30 分钟；提醒过降智之后，连续两次通过会提醒一次「恢复正常」。
 
-每天查一次有没有新版本（只读版本号）。有新版时，每个版本只弹一次通知，不会自动更新，用户说「更新降智监测」才更新。
+每天查一次有没有新版本（只读版本号）。有新版时，默认每个版本只弹一次通知，用户说「更新降智监测」才更新；用户打开了自动更新（只限普通版），就自己下载、校验、替换，再弹一次通知。
 
 ## 用户说什么，执行什么
 
@@ -49,6 +49,7 @@ description: GPT 实时降智监测。用户用 Codex 跑任务时在后台持�
 | 用 API Key 检测 | 见下面「API 通道」 |
 | 切回 ChatGPT 登录检测 | `iqwatch set --channel codex` |
 | 更新 / update | `iqwatch update`。它会下载新版并做 SHA-256 校验；如果提示是插件方式安装的，就按提示运行 `codex plugin marketplace upgrade gpt-iq-watch` |
+| 打开 / 关闭自动更新 / turn auto-update on, off | `iqwatch set --auto-update on` 或 `off`。默认关，用户明确说了才打开。钩子版不支持，会报错说明原因，照着告诉用户 |
 | 卸载 / uninstall | `iqwatch uninstall`（用户要连日志和 Key 一起删就加 `--purge`），然后删掉本 skill 文件夹；插件方式安装的再运行 `codex plugin remove gpt-iq-watch@gpt-iq-watch` |
 | 直接查指纹 / fingerprint only | `iqwatch check --fingerprint`（跳过「叮咚鸡」，约 1 分钟；如果 Codex 配置里没写模型，会先发一轮来读出实际模型） |
 | 反馈问题 / report a problem | `iqwatch report`，把输出给用户看；用户同意后，才帮他到输出里的 issue 链接提交。不要自动上传 |

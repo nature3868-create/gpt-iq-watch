@@ -155,7 +155,8 @@ Just tell Codex:
 | Pause IQ watch for 2 hours / resume IQ watch | Pauses or resumes checks |
 | Pause my tasks if degraded / alert only | Turns automatic stopping on or off |
 | Check the fingerprint directly | Skips the quick check |
-| Update IQ watch | Updates to the latest version. You get one notice per release; it never updates itself |
+| Update IQ watch | Updates to the latest version |
+| Turn on IQ watch auto-update / turn off IQ watch auto-update | Installs future releases by itself (off by default) |
 | Uninstall IQ watch | Stops checks and removes it |
 
 <details>
@@ -170,6 +171,15 @@ Pause and resume:
 <img src="docs/images/pause-resume.png" width="480" alt="Pausing for two hours, then resuming">
 
 </details>
+
+## Automatic updates
+
+When we publish a new release on GitHub, your copy can follow.
+
+- **Standard version:** say "**Turn on IQ watch auto-update**". From then on it downloads, verifies and installs new releases by itself, then notifies you. If an update fails, the old version keeps working. Your settings are kept.
+- **Hooks version:** you get a notice, and "Update IQ watch" installs it. It doesn't update itself, because you may need to trust the hooks again afterwards.
+
+**Auto-update is off by default**, and it's your choice. With it off, you still get one notice per release. It looks for a new release once a day, while monitoring is on and you're using Codex.
 
 ## FAQ
 

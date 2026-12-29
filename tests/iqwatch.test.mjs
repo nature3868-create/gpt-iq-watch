@@ -499,6 +499,34 @@ test("有新版本：每个版本只弹一次通知，不自动更新；钩子�
   } finally { server.close(); }
 });
 
+test("自动更新：默认关；打开后校验通过才换，校验不过保留旧版并改为提醒；钩子版不让开", { skip: skip || process.platform !== "darwin" }, async () => {
+  const dir = path.join(CASE, "skills", "gpt-iq-watch"); fs.cpSync(SKILL, dir, { recursive: true }); const src = path.join(dir, "scripts", "iqwatch.mjs");
+  const seen = path.join(CASE, "notes.txt"); fs.writeFileSync(path.join(FAKEBIN, "osascript"), `#!/bin/sh\necho "$2" >> "${seen}"\n`, { mode: 0o755 });
+  const notes = () => (fs.existsSync(seen) ? fs.readFileSync(seen, "utf8").trim().split("\n") : []), ver = (f) => fs.readFileSync(f, "utf8").match(/^const VERSION = "(.*)";/m)[1];
+  const old = ver(src), sha = (s) => crypto.createHash("sha256").update(s).digest("hex"); let bad = true; const got = [];
+  const files = { "SKILL.md": "# new\n", "scripts/iqwatch.mjs": fs.readFileSync(src, "utf8").replace(/^const VERSION = ".*";/m, 'const VERSION = "99.0.0";') };
+  const server = http.createServer((q, s) => {
+    got.push(q.url);
+    if (q.url === "/main/latest.json") return s.end(JSON.stringify({ version: "99.0.0", tag: "v99.0.0", sha256: { "SKILL.md": sha(files["SKILL.md"]), "scripts/iqwatch.mjs": bad ? "0".repeat(64) : sha(files["scripts/iqwatch.mjs"]) } }));
+    s.end(files[q.url.replace("/v99.0.0/skills/gpt-iq-watch/", "")] ?? "");
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const E = { IQWATCH_UPDATE_BASE: `http://127.0.0.1:${server.address().port}`, IQWATCH_NO_NOTIFY: "", FAKE_REPLIES: JSON.stringify(Array(4).fill("大狗叫")) }, bin = path.join(HOME_DIR, "bin", "iqwatch.mjs");
+  const tick = () => { fs.writeFileSync(path.join(HOME_DIR, "state.json"), JSON.stringify({ ...(fs.existsSync(path.join(HOME_DIR, "state.json")) ? state() : {}), lastRun: 0, updateCheckedAt: 0 })); return iqAsync(["tick"], E, bin); };
+  userSession("rollout-x.jsonl", "/Users/someone/project");
+  try {
+    assert.equal(iq(["install"], {}, undefined, src).status, 0); assert.equal(iq(["status"], {}, undefined, src).json.autoUpdate, false);
+    await tick(); assert.deepEqual([ver(src), ver(bin)], [old, old], "默认不更新"); assert.equal(notes().length, 1); assert.deepEqual([...new Set(got)], ["/main/latest.json"]);
+    assert.equal(iq(["set", "--auto-update", "on"], {}, undefined, src).json.autoUpdate, true); assert.equal(iq(["set", "--auto-update"], {}, undefined, src).status, 1);
+    await tick(); assert.deepEqual([ver(src), ver(bin)], [old, old], "校验不过就保留旧版"); assert.ok(logLines().some((l) => l.event === "update-error"));
+    bad = false; const r = await tick(); assert.equal(r.status, 0, r.stderr); assert.deepEqual([ver(src), ver(bin)], ["99.0.0", "99.0.0"]); assert.match(notes().at(-1), /已自动更新到 99\.0\.0/);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(HOME_DIR, "config.json"), "utf8")).autoUpdate, true, "设置保留");
+    const n = got.length; await tick(); assert.ok(got.slice(n).every((u) => u === "/main/latest.json"), "已是最新就不再下载");
+  } finally { server.close(); }
+  fs.writeFileSync(path.join(HOME_DIR, "config.json"), JSON.stringify({ source: { kind: "plugin", root: CASE, anchor: CASE } }));
+  const p = iq(["set", "--auto-update", "on"]); assert.equal(p.status, 1); assert.match(p.stderr, /只支持普通版/);
+});
+
 test("update：校验通过才替换；校验值不对、版本不符都放弃", async () => {
   const skillDir = path.join(CASE, "skills", "gpt-iq-watch");
   fs.cpSync(SKILL, skillDir, { recursive: true });

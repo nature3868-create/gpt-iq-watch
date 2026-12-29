@@ -8,7 +8,7 @@
 // 提醒：系统通知；如果用户信任了插件 hook，还会在 Codex 对话里显示（hook 只显示结论，不做检测）。
 //
 // 命令：install | uninstall [--purge] | tick | hook | check | status [--last N] | update
-//       pause [--for 2h] | resume | set [--every 5] [--channel codex|api]
+//       pause [--for 2h] | resume | set [--every 5] [--channel codex|api] [--on-degraded pause|notify] [--auto-update on|off]
 //       set-api --preset openai|openrouter|custom [--base-url URL] --model M [--protocol chat|responses]
 //       set-key | clear-key | report        （install / set 都可加 --lang zh|en）
 
@@ -20,7 +20,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 
-const VERSION = "0.5.1";
+const VERSION = "0.5.2";
 const REPO = "nature3868-create/gpt-iq-watch";
 // 指纹工具锁定在检查过的版本，不自动追 latest。升级随本项目发版。
 const LMFPD_VERSION = "0.0.1798362307477";
@@ -82,7 +82,7 @@ function writeAtomic(f, data, mode = 0o600) { // 先写临时文件再改名，�
 }
 const writeJSON = (f, v) => writeAtomic(f, JSON.stringify(v, null, 2));
 const patchState = (p) => { const s = { ...readJSON(F.state, {}), ...p }; writeJSON(F.state, s); return s; };
-const conf = () => ({ channel: "codex", everyMin: 5, pausedUntil: null, api: null, source: null, onDegraded: "notify", ...readJSON(F.conf, {}) });
+const conf = () => ({ channel: "codex", everyMin: 5, pausedUntil: null, api: null, source: null, onDegraded: "notify", autoUpdate: false, ...readJSON(F.conf, {}) });
 const out = (o) => console.log(typeof o === "string" ? o : JSON.stringify(o, null, 2));
 const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
 const xml = (s) => String(s).replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[c]));
@@ -626,7 +626,7 @@ function sourceGone(src) {
 function assertWhole(buf, file) { // 只查语法不够：在语句边界被截断的文件语法也是对的，所以还要看最后一行的结尾标记
   if (!buf.toString("utf8").trimEnd().endsWith("// END gpt-iq-watch") || spawnSync(process.execPath, ["--check", file], { stdio: "ignore", timeout: 20000, windowsHide: true }).status !== 0) throw new Error(T("脚本文件不完整，已拒绝使用", "Refused: the script file is incomplete"));
 }
-function syncBin(from) { // 换掉定时器副本之前：确认文件和所在文件夹属于本人、别人（含同组）不能改、内容完整
+function syncBin(from, want = null) { // want：更新时传入清单里的 SHA-256，读到的必须就是刚校验过的那份。换掉定时器副本之前：确认文件和所在文件夹属于本人、别人（含同组）不能改、内容完整
   const fd = fs.openSync(from, "r"); let buf;
   try {
     const st = fs.fstatSync(fd);
@@ -636,6 +636,7 @@ function syncBin(from) { // 换掉定时器副本之前：确认文件和所在�
     if (!WIN && (loose(st) || dirs.slice(0, inHome ? 8 : 2).some((d) => loose(fs.statSync(d))))) throw new Error(T("脚本文件（或它所在的文件夹）不属于当前用户，或其他人可以修改它，已拒绝使用。确认来源没问题后，可以用 chmod -R go-w 收紧 skill 文件夹的权限", "Refused: the script or its folder is not owned by you, or others can modify it. If you trust the source, tighten the skill folder with chmod -R go-w"));
     buf = fs.readFileSync(fd);
   } finally { fs.closeSync(fd); }
+  if (want && sha256(buf) !== want) throw new Error(T("脚本内容和刚校验过的不一致，已拒绝使用", "Refused: the script changed after it was verified"));
   fs.mkdirSync(path.dirname(BIN), { recursive: true, mode: 0o700 });
   const t = path.join(path.dirname(BIN), `new-${process.pid}.mjs`);
   try {
@@ -685,11 +686,19 @@ async function latestManifest() {
   for (const f of UPDATE_FILES) if (!/^[0-9a-f]{64}$/.test(String(j?.sha256?.[f]))) throw new Error(T("版本清单缺少校验值", "The version manifest is missing checksums"));
   return j;
 }
-async function updateCheck() { // 每天最多查一次，只读版本号，不下载代码
+async function updateCheck() { // 每天最多查一次。默认只读版本号；用户打开了自动更新（只限普通版）才下载，校验和回滚与手动 update 完全一样
   const st = readJSON(F.state, {});
   if (Date.now() - (st.updateCheckedAt || 0) < 1440 * MIN) return;
   let latest = null; try { const j = await latestManifest(); if (newer(j.version, VERSION)) latest = j.version; } catch {}
-  // 每个新版本只弹一次通知，不自动更新；钩子最近在用的，对话里会提示，就不再弹
+  const c = conf();
+  if (latest && c.autoUpdate && c.source?.kind === "skill") {
+    patchState({ updateCheckedAt: Date.now() }); // 先记下：失败了也是明天再试，不反复下载
+    try {
+      const v = await cmds.update();
+      if (v) return notify(T(`降智监测已自动更新到 ${v}`, `GPT IQ Watch updated to ${v}`), T("校验通过，设置都保留。不想自动更新，就说「关闭降智监测自动更新」。", "Checksums verified, settings kept. To stop this, tell Codex: turn off IQ watch auto-update."));
+    } catch (e) { log({ event: "update-error", to: latest, error: plain(redact(String(e.message || e), anyKey()), 200) }); } // 没更新成：旧版照常用，下面改为提醒用户手动更新
+  }
+  // 每个新版本只弹一次通知；钩子最近在用的，对话里会提示，就不再弹
   const tell = latest && st.updateNotified !== latest && Date.now() - (readJSON(F.hook, {}).seenAt || 0) > 1440 * MIN;
   patchState({ updateCheckedAt: Date.now(), updateAvailable: latest, ...(tell ? { updateNotified: latest } : {}) });
   if (tell) notify(T(`降智监测有新版本 ${latest}`, `GPT IQ Watch ${latest} is available`), T(`当前是 ${VERSION}，照常能用。想升级就在 Codex 里说「更新降智监测」。`, `You have ${VERSION}, which keeps working. To upgrade, tell Codex "update IQ watch".`));
@@ -766,7 +775,7 @@ const cmds = {
     out({ version: VERSION, timer: timerInstalled() ? T(`已开启（上次运行 ${st.lastTick || "还没有"}）`, `on (last run ${st.lastTick || "never"})`) : T("未开启（运行 install）", "off (run install)"), channel: c.channel, everyMin: c.everyMin, onDegraded: c.onDegraded === "pause" ? T("提醒，并自动暂停任务", "alert and pause tasks") : T("只提醒", "alert only"), paused: isPaused(c) ? c.pausedUntil : false,
       api: c.api ? { ...c.api, key: apiKey(c.api) ? T("已设置", "set") : T("未设置（或地址变了，需重新 set-key）", "not set (or the endpoint changed; run set-key again)") } : null,
       hook: h.seenAt ? T(`已生效（最近 ${new Date(h.seenAt).toISOString()}）`, `active (last seen ${new Date(h.seenAt).toISOString()})`) : T("还没运行过（钩子版才有：到 Codex 设置 > Hooks 信任后，新开一个对话发条消息就会生效）", "has not run yet (hooks version only: trust it in Codex Settings > Hooks, then send a message in a new chat)"),
-      codexActive: codexActive((c.everyMin + 1) * MIN), updateAvailable: st.updateAvailable || null,
+      codexActive: codexActive((c.everyMin + 1) * MIN), updateAvailable: st.updateAvailable || null, autoUpdate: c.autoUpdate,
       last: st.last || null, recent });
   },
   pause() { const c = conf(); c.pausedUntil = parseDur(opt("--for")); writeJSON(F.conf, c); log({ event: "pause", until: c.pausedUntil }); out(c.pausedUntil === "forever" ? T("已暂停，说「恢复降智监测」再开", "Paused. Say \"resume IQ watch\" to turn it back on") : T(`已暂停到 ${new Date(c.pausedUntil).toLocaleString()}`, `Paused until ${new Date(c.pausedUntil).toLocaleString()}`)); },
@@ -783,9 +792,14 @@ const cmds = {
       if (!["pause", "notify"].includes(opt("--on-degraded"))) throw new Error(T("--on-degraded 只能是 pause 或 notify", "--on-degraded must be pause or notify"));
       c.onDegraded = opt("--on-degraded");
     }
+    if (argv.includes("--auto-update")) {
+      if (!["on", "off"].includes(opt("--auto-update"))) throw new Error(T("--auto-update 只能是 on 或 off", "--auto-update must be on or off"));
+      if (opt("--auto-update") === "on" && (c.source || detectSource())?.kind !== "skill") throw new Error(T("自动更新只支持普通版。钩子版更新后可能要重新信任钩子，所以只提醒，不自动更新", "Auto-update works with the standard version only. The hooks version may need its hooks trusted again after an update, so it only notifies you"));
+      c.autoUpdate = opt("--auto-update") === "on";
+    }
     writeJSON(F.conf, c); if (opt("--channel")) resetVerdict();
     if (c.everyMin !== was && timerInstalled()) registerTimer(c.everyMin);
-    out({ lang: c.lang, channel: c.channel, everyMin: c.everyMin, onDegraded: c.onDegraded });
+    out({ lang: c.lang, channel: c.channel, everyMin: c.everyMin, onDegraded: c.onDegraded, autoUpdate: c.autoUpdate });
   },
   "set-api"() {
     const preset = opt("--preset", "openai"); if (!Object.hasOwn(PRESETS, preset)) throw new Error(T("--preset 只能是 openai / openrouter / custom", "--preset must be openai / openrouter / custom"));
@@ -835,7 +849,7 @@ const cmds = {
     const tag = crypto.randomBytes(4).toString("hex"); const bak = (f) => `${at(f)}.${tag}.bak`; for (const f of UPDATE_FILES) fs.copyFileSync(at(f), bak(f), fs.constants.COPYFILE_EXCL); // 先在同一个文件夹里备份好，回滚只需要改名，磁盘满了也能退回
     try {
       for (const f of UPDATE_FILES) writeAtomic(at(f), bufs[f], 0o644);
-      if (fs.existsSync(BIN)) syncBin(at("scripts/iqwatch.mjs"));
+      if (fs.existsSync(BIN)) syncBin(at("scripts/iqwatch.mjs"), j.sha256["scripts/iqwatch.mjs"]);
     } catch (e) { // 任何一步失败，两个文件都退回原样；退不回去就留着备份，并告诉用户
       const stuck = []; for (const f of UPDATE_FILES) { try { fs.renameSync(bak(f), at(f)); } catch { stuck.push(bak(f)); } }
       throw new Error(T("更新失败：", "Update failed: ") + (e.message || e) + (stuck.length ? T("。没能退回旧版，备份在：", ". Could not roll back; backups: ") + stuck.join(", ") : T("。已退回原来的版本", ". The previous version was restored")));
@@ -843,6 +857,7 @@ const cmds = {
     for (const f of UPDATE_FILES) fs.rmSync(bak(f), { force: true });
     patchState({ updateAvailable: null }); log({ event: "update", from: cur, to: j.version });
     out(T(`已更新到 ${j.version}（校验通过）。配置、日志和暂停状态都保留。`, `Updated to ${j.version} (checksums verified). Config, log and pause state are kept.`));
+    return j.version;
   },
   report() { // 脱敏诊断信息：只打印在屏幕上，由用户自己决定要不要贴到 Issue
     const c = conf(); let recent = [];

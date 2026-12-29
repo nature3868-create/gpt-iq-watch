@@ -22,13 +22,14 @@ It runs on your computer with your own permissions.
 | Reads and writes `~/.gpt-iq-watch/` | Config, log, state, API key |
 | Reads the modification time and first 4 KB of recent files in `~/.codex/sessions` | To tell whether Codex is in use and to recognise its own test sessions |
 | Deletes its own test sessions | With `codex delete` (older versions: the file only). Only sessions whose working folder is inside the random temp folder created by this check (or by a previous one that crashed). The API channel deletes no sessions |
-| Goes online | Model requests; this repository's `latest.json` once a day; npm to download lmfpd; the new version when you run `update` |
+| Goes online | Model requests; this repository's `latest.json` once a day; npm to download lmfpd; the new version when you run `update` or have auto-update on |
 
 It does **not** read or upload your conversations, upload logs, change your Codex configuration, trust hooks for you, or download and run new code of this project unless you ask.
 
 ## Safeguards
 
 - **Supply chain:** this project has no dependencies. `lmfpd` is pinned to a version we looked at (`LMFPD_VERSION` in the code, not changeable from the command line) and runs with `npm_config_ignore_scripts=true`.
+- **Auto-update:** off by default, standard version only. It turns on only when you ask. It then checks at most once a day and runs the same download, checksum, replace and rollback steps as `update`, followed by a notification. Turning it on means trusting future releases of this repository. If you would rather not, leave it off and update by hand after reading the code.
 - **Updates:** `update` downloads two fixed files from this repository at the version tag and replaces them only if their SHA-256 matches the manifest and the script is complete. If any step fails, both files are restored; if that is impossible, the backups are kept and you are told where they are. The manifest and the code live in the same repository, so this protects against corruption and mismatches, not against a takeover of the repository. (`IQWATCH_UPDATE_BASE`, used by tests, only accepts `http://127.0.0.1:port`.)
 - **API keys:** can only be typed into an interactive terminal; tied to the endpoint's scheme, domain and port, and not sent if any of those change (a different path on the same domain still gets it); passed to `lmfpd` through an environment variable, never in process arguments; probe requests do not follow redirects; redacted from logs and diagnostics before text is truncated. `lmfpd` gets an allowlist of environment variables: system basics, proxy, certificates and npm settings, plus, on the Codex channel, the ones needed for sign-in and routing and any that a route in your Codex configuration names through `env_key` or `env_http_headers`.
 - **URL checks:** API endpoints must be https (except loopback), without credentials or query strings. The normalised URL is what gets stored.

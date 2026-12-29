@@ -8,6 +8,8 @@ You ask Codex to change one file, check the diff, and let it handle the rest. If
 
 We turned the checks we use at [ABC API](https://abcapi.net), our API relay, into an open-source Codex skill. **By default, it checks every five minutes while you use Codex and sends a desktop notification if something looks off.** Your task keeps running unless you choose to pause it.
 
+You’re welcome to try [our self-managed GPT and Claude account pools](https://abcapi.net).
+
 ## Getting started
 
 Sign in to Codex on macOS or Windows. You'll need [Node.js](https://nodejs.org) 22 or later and Git. Your Codex login is enough. No API key required.

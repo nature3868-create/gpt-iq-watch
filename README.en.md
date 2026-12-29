@@ -4,6 +4,9 @@
 
 # GPT Live IQ Watch (gpt-iq-watch)
 
+> **Based on the degradation checks we run on our own API relay, [ABC API](https://abcapi.net)**, packaged as an open-source skill.
+> Looking for API access? Have a look: **[abcapi.net](https://abcapi.net)**
+
 **Keeps watching, in the background, for GPT being degraded while your tasks run.** This is not a one-off test before you start. It keeps checking for as long as the task runs: every 5 minutes by default, close to real time, so you hear about it early and lose less work.
 
 It is an open-source Codex skill that runs on your own computer and tests your own account.
@@ -100,7 +103,7 @@ Three misses, so the fingerprint was checked. It still matched the selected mode
 
 Why a meme? It is fast, usually done in 10 to 20 seconds. Asking for a drawing, such as the well-known pelican test, is slow, and running a fingerprint test every time might trigger risk controls on your account.
 
-The method comes from the degradation checks we run on our own API relay, where in our experience it has been close to 100% effective. That is our own experience, not a published benchmark, and your results may differ.
+The method comes from the degradation checks we run on our own API relay, [ABC API](https://abcapi.net), where in our experience it has been close to 100% effective. That is our own experience, not a published benchmark, and your results may differ.
 
 ## Pausing tasks automatically
 

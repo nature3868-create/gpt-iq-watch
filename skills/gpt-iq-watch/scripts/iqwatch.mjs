@@ -20,7 +20,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 
-const VERSION = "0.5.0";
+const VERSION = "0.5.1";
 const REPO = "nature3868-create/gpt-iq-watch";
 // 指纹工具锁定在检查过的版本，不自动追 latest。升级随本项目发版。
 const LMFPD_VERSION = "0.0.1798362307477";
@@ -689,7 +689,10 @@ async function updateCheck() { // 每天最多查一次，只读版本号，不�
   const st = readJSON(F.state, {});
   if (Date.now() - (st.updateCheckedAt || 0) < 1440 * MIN) return;
   let latest = null; try { const j = await latestManifest(); if (newer(j.version, VERSION)) latest = j.version; } catch {}
-  patchState({ updateCheckedAt: Date.now(), updateAvailable: latest });
+  // 每个新版本只弹一次通知，不自动更新；钩子最近在用的，对话里会提示，就不再弹
+  const tell = latest && st.updateNotified !== latest && Date.now() - (readJSON(F.hook, {}).seenAt || 0) > 1440 * MIN;
+  patchState({ updateCheckedAt: Date.now(), updateAvailable: latest, ...(tell ? { updateNotified: latest } : {}) });
+  if (tell) notify(T(`降智监测有新版本 ${latest}`, `GPT IQ Watch ${latest} is available`), T(`当前是 ${VERSION}，照常能用。想升级就在 Codex 里说「更新降智监测」。`, `You have ${VERSION}, which keeps working. To upgrade, tell Codex "update IQ watch".`));
 }
 
 // ---------- 命令 ----------
@@ -762,7 +765,7 @@ const cmds = {
     const st = readJSON(F.state, {}); const h = readJSON(F.hook, {});
     out({ version: VERSION, timer: timerInstalled() ? T(`已开启（上次运行 ${st.lastTick || "还没有"}）`, `on (last run ${st.lastTick || "never"})`) : T("未开启（运行 install）", "off (run install)"), channel: c.channel, everyMin: c.everyMin, onDegraded: c.onDegraded === "pause" ? T("提醒，并自动暂停任务", "alert and pause tasks") : T("只提醒", "alert only"), paused: isPaused(c) ? c.pausedUntil : false,
       api: c.api ? { ...c.api, key: apiKey(c.api) ? T("已设置", "set") : T("未设置（或地址变了，需重新 set-key）", "not set (or the endpoint changed; run set-key again)") } : null,
-      hook: h.seenAt ? T(`已生效（最近 ${new Date(h.seenAt).toISOString()}）`, `active (last seen ${new Date(h.seenAt).toISOString()})`) : T("未信任（可选：到 Codex 设置 > Hooks 信任后，降智提醒会显示在对话里）", "not trusted (optional, plugin install only: trust it in Codex Settings > Hooks to see alerts in the chat)"),
+      hook: h.seenAt ? T(`已生效（最近 ${new Date(h.seenAt).toISOString()}）`, `active (last seen ${new Date(h.seenAt).toISOString()})`) : T("还没运行过（钩子版才有：到 Codex 设置 > Hooks 信任后，新开一个对话发条消息就会生效）", "has not run yet (hooks version only: trust it in Codex Settings > Hooks, then send a message in a new chat)"),
       codexActive: codexActive((c.everyMin + 1) * MIN), updateAvailable: st.updateAvailable || null,
       last: st.last || null, recent });
   },

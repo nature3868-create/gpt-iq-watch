@@ -97,8 +97,8 @@ It checks once, then every 5 minutes in the background. It stays quiet while thi
 
 1. **Stop the task.** Go to the window running it and press stop, so it doesn't drift further.
 2. **Find the part to review.** Ask Codex "When did IQ watch last pass?" If it passed at 14:00 and alerted at 14:05, focus on the work done after 14:00.
-3. **Check again.** A few minutes later, say "Check if GPT is degraded" to rule out a false alarm.
-4. **If it's confirmed, hold off on important work.** In our experience, recovery takes **at least 24 hours**. You'll get a notification when it's back to normal.
+3. **Check again.** A few minutes later, say "Check if GPT is degraded" to see whether it has recovered.
+4. **If it's still degraded, hold off on important work.** In our experience, recovery takes **at least 24 hours**. You'll get a notification when it's back to normal.
 
 ## Can it stop my task automatically?
 
@@ -120,18 +120,16 @@ To go back, say "Alert only".
 
 ## How detection works
 
-Each check has two stages:
-
-1. **A quick call and response.** It sends GPT "叮咚鸡" in the background. If GPT answers with "大狗叫", all is well, usually within 10 to 20 seconds. If not, it asks again, up to three rounds.
-2. **A fingerprint check, only after three misses.** GPT answers a fixed set of questions, and the answers are compared with samples from different models. **You get a "looks degraded" alert only when another model is clearly a better match.**
+1. **A quick call and response.** It sends GPT "叮咚鸡" in the background. If GPT answers with "大狗叫", all is well, usually within 10 to 20 seconds. It asks up to three times.
+2. **Three misses, and it checks the fingerprint right away.** GPT answers a fixed set of questions that show which model is really responding.
+3. **If the fingerprint doesn't match, you get a "looks degraded" alert.** For example, you picked 6.3 Astra but the fingerprint says 5.6 Luna.
 
 **Why it catches degradation**
 
 - **It keeps checking.** Every 5 minutes, so it can catch a drop in the middle of a task, not just before you start.
-- **It doesn't rely on one answer.** Up to three rounds means one unlucky miss doesn't count.
-- **Both stages must fail.** The fingerprint has to disagree too, which cuts false alarms.
+- **Two checks work together.** The quick one is fast enough to repeat. The fingerprint shows which model you were switched to.
 
-Our own relay uses this method, with a measured catch rate above 99%. That is our own result, not a third-party benchmark. Your account and setup may differ, so treat results as a reference.
+This is what we run on our own relay, where we've measured a catch rate above 99%.
 
 **Why not check the fingerprint every time?** It uses more quota, and that many requests could trigger a security flag on your account. **Why not the pelican drawing test?** Waiting for a full drawing is too slow to repeat every 5 minutes.
 
@@ -157,15 +155,11 @@ Just tell Codex:
 | Pause IQ watch for 2 hours / resume IQ watch | Pauses or resumes checks |
 | Pause my tasks if degraded / alert only | Turns automatic stopping on or off |
 | Check the fingerprint directly | Skips the quick check |
-| Update IQ watch | Updates to the latest version |
+| Update IQ watch | Updates to the latest version. You get one notice per release; it never updates itself |
 | Uninstall IQ watch | Stops checks and removes it |
 
 <details>
 <summary>See it in Codex</summary>
-
-Three misses, but the fingerprint still matches the original model, so it doesn't count as degraded:
-
-<img src="docs/images/fingerprint.png" width="480" alt="Three misses, fingerprint still matches the original model">
 
 Status:
 
@@ -194,7 +188,7 @@ Yes, tell Codex "check with an API key". An API key is a secret you get from a p
 <summary>What hasn't been fully tested?</summary>
 
 - On Windows, installing, scheduling and uninstalling were tested. A full check on the current version has not been.
-- Automatic stopping was tested with real Codex and a simulated degradation, and it works. It hasn't yet been seen with a real one.
+- Automatic stopping was tested with real Codex and GPT, and it works. The degradation itself was simulated; we haven't caught a real one with it yet.
 - API key checks were only tested against a mock server.
 
 </details>
@@ -248,6 +242,6 @@ If the `codex` command isn't found, on a Mac it's at `/Applications/ChatGPT.app/
 
 ## Credits
 
-Fingerprinting comes from [Ikaleio/dubias](https://github.com/Ikaleio/dubias) (MIT), which also has a [web version](https://lm.ikale.io). Thanks to its author. This project is not affiliated with OpenAI or dubias.
+Fingerprinting comes from [Ikaleio/dubias](https://github.com/Ikaleio/dubias) (MIT), which also has a [web version](https://lm.ikale.io). Thanks to its author. This project is not affiliated with OpenAI or dubias. It is a small open-source project; treat results as a reference.
 
 [Report an issue](https://github.com/nature3868-create/gpt-iq-watch/issues) · [Security](SECURITY.en.md) · [MIT license](LICENSE)

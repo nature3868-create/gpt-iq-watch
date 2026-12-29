@@ -480,6 +480,25 @@ test("install 记录来源；skill 升级后定时副本自动同步；skill 被
   assert.equal(fs.existsSync(path.join(HOME_DIR, "config.json")), false);
 });
 
+test("有新版本：每个版本只弹一次通知，不自动更新；钩子在用就不弹", { skip: skip || process.platform !== "darwin" }, async () => {
+  const seen = path.join(CASE, "notes.txt"); let version = "99.0.0"; const got = [];
+  fs.writeFileSync(path.join(FAKEBIN, "osascript"), `#!/bin/sh\necho "$2" >> "${seen}"\n`, { mode: 0o755 });
+  const server = http.createServer((q, s) => { got.push(q.url); s.end(JSON.stringify({ version, tag: "v" + version, sha256: { "SKILL.md": "0".repeat(64), "scripts/iqwatch.mjs": "0".repeat(64) } })); });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const E = { IQWATCH_UPDATE_BASE: `http://127.0.0.1:${server.address().port}`, IQWATCH_NO_NOTIFY: "", FAKE_REPLIES: JSON.stringify(Array(4).fill("大狗叫")) }; // 一共检测四次，每次一轮就过
+  userSession("rollout-x.jsonl", "/Users/someone/project");
+  const again = () => fs.writeFileSync(path.join(HOME_DIR, "state.json"), JSON.stringify({ ...state(), lastRun: 0, updateCheckedAt: 0 }));
+  const notes = () => (fs.existsSync(seen) ? fs.readFileSync(seen, "utf8").trim().split("\n") : []);
+  try {
+    await iqAsync(["tick"], E); assert.equal(notes().length, 1); assert.match(notes()[0], /新版本 99\.0\.0/);
+    again(); await iqAsync(["tick"], E); assert.equal(notes().length, 1, "同一个版本不重复弹");
+    version = "99.1.0"; again(); await iqAsync(["tick"], E); assert.equal(notes().length, 2, "再出新版才弹");
+    version = "99.2.0"; fs.writeFileSync(path.join(HOME_DIR, "hook.json"), JSON.stringify({ seenAt: Date.now() }));
+    again(); await iqAsync(["tick"], E); assert.equal(notes().length, 2, "钩子在用，对话里提示就够了"); assert.equal(state().updateAvailable, "99.2.0");
+    assert.deepEqual([...new Set(got)], ["/main/latest.json"], "只读版本清单，不下载代码");
+  } finally { server.close(); }
+});
+
 test("update：校验通过才替换；校验值不对、版本不符都放弃", async () => {
   const skillDir = path.join(CASE, "skills", "gpt-iq-watch");
   fs.cpSync(SKILL, skillDir, { recursive: true });

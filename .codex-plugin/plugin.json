@@ -1,6 +1,6 @@
 {
   "name": "gpt-iq-watch",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "GPT 实时降智监测：你用 Codex 干活时，每 5 分钟在后台发「叮咚鸡」，三轮内答出「大狗叫」就放行；答不出再跑开源指纹检测确认，确认降智就提醒你。不用 Codex 时不检测，可随时暂停。 / Checks in the background, while you use Codex, whether your GPT model has been degraded or swapped.",
   "author": {
     "name": "gpt-iq-watch contributors"

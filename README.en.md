@@ -19,6 +19,48 @@ So this keeps testing during the task. It stays silent when all is well, sends a
 
 > In our own experience, a degraded account needs **24 hours or more to cool down** before it may return to normal. The sooner you know, the less work is wasted.
 
+## How to use it, step by step
+
+**Before you start**, you need Codex (the ChatGPT desktop app, signed in), [Node.js](https://nodejs.org) 22 or later, and git. macOS and Windows both work.
+
+**Step 1: Install (once)**
+
+Open Codex, paste this whole line and send it:
+
+```text
+Install this skill and turn it on: https://github.com/nature3868-create/gpt-iq-watch . Follow "Manual install" in README.en.md.
+```
+
+When Codex asks whether to run the commands, allow it.
+
+**Step 2: Make sure it works**
+
+**Start a new session** (old ones will not see the new skill) and send:
+
+```text
+Check if GPT is degraded
+```
+
+Wait between 10 seconds and 2 minutes. If you get a result, such as "Not degraded", it is installed.
+
+**Step 3: Run your task**
+
+Before a long task, send:
+
+```text
+I'm starting a long task, turn on IQ watch
+```
+
+Then work as usual and forget about it. While you use Codex, it checks every 5 minutes in the background. When the task ends or you quit Codex, it stops too, though one last check may still run within about 6 minutes.
+
+**Got a "looks degraded" notification?**
+
+1. Stop the running task and look over its most recent work.
+2. A little later, say "check if GPT is degraded" to confirm.
+3. If it is confirmed, hold off on important work until it recovers. You will get a notification when it is back to normal.
+
+**Done with it?** Say "pause IQ watch" to stop, "resume IQ watch" to turn it back on, or "uninstall IQ watch" to remove it.
+
 ## What it looks like
 
 One sentence before you start. Screenshots are from the Chinese interface; it replies in English if you write in English.
@@ -60,18 +102,11 @@ Why a meme? It is fast, usually done in 10 to 20 seconds. Asking for a drawing, 
 
 The method comes from the degradation checks we run on our own API relay, where in our experience it has been close to 100% effective. That is our own experience, not a published benchmark, and your results may differ.
 
-## When it runs, when it stops
-
-- **Start:** tell Codex "I'm starting a long task, turn on IQ watch". Once on, it stays on; you do not need to say it every time.
-- **During the task:** it keeps checking in the background for as long as the task runs, every 5 minutes by default.
-- **End:** when the task ends or you quit Codex, it stops too. One last check may still run within about 6 minutes.
-- **Not now:** say "pause IQ watch", and "resume IQ watch" to turn it back on.
-
-## When degradation is found: alert, or pause your tasks
+## Pausing tasks automatically
 
 **By default it only alerts you.** Tasks keep running and you decide what to do.
 
-To have tasks stop by themselves, say "**pause my tasks if degraded**". To go back, say "alert only".
+To have tasks stop by themselves, say "**pause my tasks if degraded**". To go back, say "alert only". To cover every task, install the plugin version below.
 
 | | Skill | Plugin (with a hook) |
 |---|---|---|
@@ -90,17 +125,7 @@ Nothing is lost when a task pauses; say "continue" to carry on. A command that i
 - **Where it runs:** on your own computer. It asks the model a few fixed test questions through your Codex, then compares the answers with a sample library locally.
 - **Uploads:** your chats, files and logs are not uploaded. Only the test questions are sent, over the same route Codex normally uses, and results are not sent to us or to the tool's author.
 
-## Install
-
-You need Codex (the ChatGPT desktop app), [Node.js](https://nodejs.org) 22 or later, and git. macOS and Windows are supported.
-
-Send this to Codex:
-
-```text
-Install this skill and turn it on: https://github.com/nature3868-create/gpt-iq-watch . Follow "Manual install" in README.en.md.
-```
-
-Allow the commands when Codex asks. Then **start a new session** and say "check if GPT is degraded". If you get a result, it works.
+## Other ways to install
 
 <details>
 <summary>Manual install</summary>
@@ -152,7 +177,7 @@ Finally, trust `gpt-iq-watch` in Codex **Settings → Hooks**. You may need to d
 
 </details>
 
-## Use
+## Things you can say
 
 Just tell Codex:
 

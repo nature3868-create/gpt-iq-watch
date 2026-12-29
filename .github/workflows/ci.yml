@@ -1,0 +1,30 @@
+name: CI
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [22, 24]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # 发布校验要对比已有标签
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node --check skills/gpt-iq-watch/scripts/iqwatch.mjs
+      - run: node --test
+      - name: 清单 JSON 合法，版本与校验值一致
+        run: node tools/release.mjs --check
+      - name: 配置文件是合法 JSON
+        run: node -e "for (const f of ['.codex-plugin/plugin.json','hooks/hooks.json','.agents/plugins/marketplace.json','latest.json']) JSON.parse(require('fs').readFileSync(f,'utf8'))"

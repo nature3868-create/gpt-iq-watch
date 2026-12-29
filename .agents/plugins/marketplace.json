@@ -1,0 +1,20 @@
+{
+  "name": "gpt-iq-watch",
+  "interface": {
+    "displayName": "GPT 实时降智监测"
+  },
+  "plugins": [
+    {
+      "name": "gpt-iq-watch",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

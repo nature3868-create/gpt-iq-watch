@@ -1,0 +1,37 @@
+{
+  "name": "gpt-iq-watch",
+  "version": "0.4.1",
+  "description": "GPT 实时降智监测：你用 Codex 干活时，每 5 分钟在后台发「叮咚鸡」，三轮内答出「大狗叫」就放行；答不出再跑开源指纹检测确认，确认降智就提醒你。不用 Codex 时不检测，可随时暂停。 / Checks in the background, while you use Codex, whether your GPT model has been degraded or swapped.",
+  "author": {
+    "name": "gpt-iq-watch contributors"
+  },
+  "homepage": "https://github.com/nature3868-create/gpt-iq-watch",
+  "repository": "https://github.com/nature3868-create/gpt-iq-watch",
+  "license": "MIT",
+  "keywords": [
+    "gpt",
+    "codex",
+    "降智",
+    "fingerprint",
+    "monitor",
+    "degradation"
+  ],
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "GPT 实时降智监测 · GPT Live IQ Watch",
+    "shortDescription": "干活时陪跑检测 GPT 有没有降智",
+    "longDescription": "只在你用 Codex 的时候陪跑：每 5 分钟用「叮咚鸡 → 大狗叫」探针测一次，三轮都答不出才调用开源指纹检测（Ikaleio/dubias）确认，确认降智就弹系统通知；信任插件 hook 后还会在对话里提示。支持 ChatGPT 登录（不要 Key）和 API Key 两种通道，可随时暂停。零依赖，单个脚本。 English and Chinese.",
+    "developerName": "gpt-iq-watch contributors",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "现在测一下降智",
+      "降智监测状态",
+      "暂停降智监测 2 小时"
+    ]
+  }
+}

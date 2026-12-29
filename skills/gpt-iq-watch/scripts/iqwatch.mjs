@@ -20,7 +20,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 
-const VERSION = "0.5.2";
+const VERSION = "0.5.3";
 const REPO = "nature3868-create/gpt-iq-watch";
 // 指纹工具锁定在检查过的版本，不自动追 latest。升级随本项目发版。
 const LMFPD_VERSION = "0.0.1798362307477";
@@ -445,11 +445,11 @@ function summarize({ verdict, model, rounds, fingerprint: fp, error, fpOnly }) {
     suspect: () => T("指纹没测成：", "Fingerprint check failed: ") + (fp?.error || T("未知错误", "unknown error")),
   }[verdict]();
   return {
-    ok: () => T(`没有降智：第 ${rounds.length} 轮${rounds.length === 1 ? "就" : ""}答出了「大狗叫」。`, `Not degraded: answered 大狗叫 in round ${rounds.length}.`),
-    "probe-miss": () => T(`没有降智：三轮都没接住「叮咚鸡」这个梗，但指纹最像的就是 ${model}${pct(fp?.probability)}。`, `Not degraded: it missed the 叮咚鸡 cue three times, but the fingerprint best matches ${model}${pct(fp?.probability)}.`),
-    inconclusive: () => T(`还不能下结论：三轮都没答出「大狗叫」，指纹最像 ${fp?.prediction}${pct(fp?.probability)}，但证据不够。过一会儿再测一次。`, `Inconclusive: no 大狗叫 in three rounds, and the fingerprint is closest to ${fp?.prediction}${pct(fp?.probability)}, but the evidence is weak. Try again later.`),
-    degraded: () => T(`已降智：三轮都没答出「大狗叫」，指纹显示回答你的更像 ${fp?.prediction}${pct(fp?.probability)}，不是 ${model}。`, `Degraded: no 大狗叫 in three rounds, and the fingerprint looks like ${fp?.prediction}${pct(fp?.probability)}, not ${model}.`),
-    suspect: () => T("疑似降智，还没确认：三轮都没答出「大狗叫」，指纹检测又没跑成。", "Possibly degraded, not confirmed: no 大狗叫 in three rounds, and the fingerprint check failed to run."),
+    ok: () => T(`没有降智：第 ${rounds.length} 轮${rounds.length === 1 ? "就" : ""}答出了「大狗叫」。`, `Not degraded: gave the expected reply (大狗叫) in round ${rounds.length}.`),
+    "probe-miss": () => T(`没有降智：三轮都没接住「叮咚鸡」这个梗，但指纹最像的就是 ${model}${pct(fp?.probability)}。`, `Not degraded: it missed the 叮咚鸡 prompt three times, but the fingerprint best matches ${model}${pct(fp?.probability)}.`),
+    inconclusive: () => T(`还不能下结论：三轮都没答出「大狗叫」，指纹最像 ${fp?.prediction}${pct(fp?.probability)}，但证据不够。过一会儿再测一次。`, `Inconclusive: it never gave the expected reply (大狗叫) in three rounds, and the fingerprint is closest to ${fp?.prediction}${pct(fp?.probability)}, but the evidence is weak. Try again later.`),
+    degraded: () => T(`已降智：三轮都没答出「大狗叫」，指纹显示回答你的更像 ${fp?.prediction}${pct(fp?.probability)}，不是 ${model}。`, `Degraded: it never gave the expected reply (大狗叫) in three rounds, and the fingerprint looks like ${fp?.prediction}${pct(fp?.probability)}, not ${model}.`),
+    suspect: () => T("疑似降智，还没确认：三轮都没答出「大狗叫」，指纹检测又没跑成。", "Possibly degraded, not confirmed: it never gave the expected reply (大狗叫) in three rounds, and the fingerprint check failed to run."),
     error: () => T("这次没测成：", "This check failed: ") + (error || T("未知错误", "unknown error")),
   }[verdict]();
 }

@@ -61,9 +61,9 @@ Check if GPT is degraded
 
 Within about two minutes it tells you whether GPT is degraded right now. If you get a result, it's installed.
 
-<img src="docs/images/check.png" width="480" alt="A manual check that passed">
+<img src="docs/images/en/check.png" width="480" alt="A manual check that passed">
 
-*Screenshots are in Chinese; the skill also replies in English.*
+*Write in English and it replies in English. Only the test phrase itself stays in Chinese. The images on this page are English versions of real screenshots.*
 
 That was a single check. Nothing keeps running in the background yet.
 
@@ -81,7 +81,7 @@ I'm starting a long task, turn on IQ watch and check every 5 minutes
 
 It checks once, then every 5 minutes in the background. It stays quiet while things are normal and notifies you if GPT degrades. Change the number to check more or less often.
 
-<img src="docs/images/start.png" width="560" alt="Turning on IQ watch in Codex">
+<img src="docs/images/en/start.png" width="560" alt="Turning on IQ watch in Codex">
 
 *This one also asks for tasks to pause automatically, [covered below](#can-it-stop-my-task-automatically).*
 
@@ -91,7 +91,7 @@ It checks once, then every 5 minutes in the background. It stays quiet while thi
 
 ## Got an alert? Where to look first
 
-<img src="docs/images/notice.png" width="420" alt="Desktop notification: gpt-6.3-astra looks degraded">
+<img src="docs/images/en/notice.png" width="420" alt="Desktop notification: gpt-6.3-astra looks degraded">
 
 *Text from a real check.*
 
@@ -123,6 +123,10 @@ To go back, say "Alert only".
 1. **A quick call and response.** It sends GPT "叮咚鸡" in the background. If GPT answers with "大狗叫", all is well, usually within 10 to 20 seconds. It asks up to three times.
 2. **Three misses, and it checks the fingerprint right away.** GPT answers a fixed set of questions that show which model is really responding.
 3. **If the fingerprint doesn't match, you get a "looks degraded" alert.** For example, you picked 6.3 Astra but the fingerprint says 5.6 Luna.
+
+<img src="docs/images/en/degraded.png" width="520" alt="Three missed rounds, then the fingerprint points to GPT-5.6 Luna">
+
+*Laid out from the data of a real check.*
 
 **Why it catches degradation**
 
@@ -164,11 +168,11 @@ Just tell Codex:
 
 Status:
 
-<img src="docs/images/status.png" width="480" alt="IQ watch status">
+<img src="docs/images/en/status.png" width="480" alt="IQ watch status">
 
 Pause and resume:
 
-<img src="docs/images/pause-resume.png" width="480" alt="Pausing for two hours, then resuming">
+<img src="docs/images/en/pause-resume.png" width="480" alt="Pausing for two hours, then resuming">
 
 </details>
 

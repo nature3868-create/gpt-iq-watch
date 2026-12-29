@@ -87,7 +87,7 @@ test("中英文：按系统语言显示，install / set --lang 会记住", { ski
   assert.match(iq(["pause"], en).stdout, /^Paused/); assert.match(iq(["pause"]).stdout, /^已暂停/);
   assert.equal(iq(["set", "--lang", "en"]).json.lang, "en"); assert.match(iq(["resume"]).stdout, /^Resumed/); // 记住了，不再看系统语言
   const bad = iq(["check", ...M], { FAKE_REPLIES: "[]", FAKE_FP: "gpt-5.6-luna" });
-  assert.match(bad.json.summary, /^Degraded: no 大狗叫 in three rounds, and the fingerprint looks like gpt-5\.6-luna \(91%\), not gpt-6\.3-astra\.$/);
+  assert.match(bad.json.summary, /^Degraded: it never gave the expected reply \(大狗叫\) in three rounds, and the fingerprint looks like gpt-5\.6-luna \(91%\), not gpt-6\.3-astra\.$/);
   assert.match(state().alert.text, /looks degraded: Missed the cue 3 times/); assert.doesNotMatch(state().alert.text, han);
   assert.equal(iq(["set", "--lang", "zh"]).json.lang, "zh"); assert.match(iq(["pause"], en).stdout, /^已暂停/);
   assert.equal(iq(["set", "--lang", "fr"]).json.lang, "zh"); // 不认识的语言不改设置

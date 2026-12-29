@@ -8,7 +8,7 @@
 
 我们把自己在 [ABC API](https://abcapi.net) 中转站用的降智检测做成了一个开源的 Codex skill。你用 Codex 时，它默认**每 5 分钟测一次**。发现异常就弹个通知，任务照常跑，停不停由你决定。
 
-欢迎有需要的朋友来体验 [GPT + Claude 双自建号池](https://abcapi.net)。
+欢迎有需要的朋友来体验 GPT + Claude 双自建号池（[abcapi.net](https://abcapi.net)）。
 
 ## 怎么用
 

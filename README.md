@@ -6,7 +6,7 @@
 
 让 Codex 改一批文件，头两个改得挺好，后面却开始漏改。要是等它全跑完才发现，就有点晚了。
 
-我们把 [ABC API](https://abcapi.net) 中转站用的那套降智检测做成了一个开源的 Codex Skill。按下面的步骤装好后，只要你在用 Codex，它就会在后台**每 15 分钟测一次**。
+我们把 [ABC API](https://abcapi.net) 中转站用的那套降智检测做成了一个开源的 Codex Skill。你用 Codex 时，它默认在后台**每 5 分钟测一次**。
 
 跑几个小时的长任务，也能接近实时地发现异常。收到桌面通知后，任务照常跑，停不停由你决定。
 
@@ -19,13 +19,13 @@ Mac 和 Windows 都能用。先登录 Codex，装好 Git 和 [Node.js](https://n
 **第一次用，把这两行一起发给 Codex。**
 
 ```text
-请按 README 里的「手动安装」步骤帮我安装并开启降智监测，每 15 分钟测一次。
+请按 README 里的「手动安装」步骤帮我安装并开启降智监测，每 5 分钟测一次。
 https://github.com/nature3868-create/gpt-iq-watch
 ```
 
-装好后，**新开一个对话**，问一句「降智监测状态」，确认监测已开启、没有暂停，间隔是 15 分钟。
+装好后，**新开一个对话**，问一句「降智监测状态」，确认监测已开启、没有暂停，间隔是 5 分钟。
 
-已经装过的朋友不用重装，直接说「降智监测改成每 15 分钟一次」就行。想马上测一次，就说「现在测一下降智」。
+如果间隔不对，直接说「把降智监测改成每 5 分钟一次」，不用重装。想马上测一次，就说「现在测一下降智」。
 
 **检测会占用 Codex 额度。** 我们测下来，每轮大约用 7,700 个 token，一次检测可能要跑好几轮。想省点额度，可以把检测间隔调长些。
 
@@ -78,7 +78,7 @@ codex plugin add gpt-iq-watch@gpt-iq-watch
 把下面的 `<路径>` 换成第二条命令输出的安装路径，再运行这条命令。
 
 ```bash
-node "<路径>/skills/gpt-iq-watch/scripts/iqwatch.mjs" install --lang zh --every 15
+node "<路径>/skills/gpt-iq-watch/scripts/iqwatch.mjs" install --lang zh
 ```
 
 最后到 Codex **设置 → Hooks** 信任 `gpt-iq-watch`，插件更新后可能要再点一次。找不到 `codex` 命令时，macOS 上它在 `/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex`。
@@ -121,8 +121,6 @@ node "<路径>/skills/gpt-iq-watch/scripts/iqwatch.mjs" install --lang zh --ever
 <details>
 <summary>手动安装</summary>
 
-下面的命令用 `--every 15` 把间隔设为 15 分钟。首次安装时如果省略这个参数，默认是 5 分钟。
-
 **macOS 终端**
 
 ```bash
@@ -130,7 +128,7 @@ src="$(mktemp -d)" &&
   git clone --depth 1 https://github.com/nature3868-create/gpt-iq-watch "$src/repo" &&
   mkdir -p ~/.codex/skills &&
   cp -R "$src/repo/skills/gpt-iq-watch" ~/.codex/skills/ &&
-  node ~/.codex/skills/gpt-iq-watch/scripts/iqwatch.mjs install --lang zh --every 15
+  node ~/.codex/skills/gpt-iq-watch/scripts/iqwatch.mjs install --lang zh
 ```
 
 **Windows PowerShell**
@@ -143,7 +141,7 @@ src="$(mktemp -d)" &&
   if ($LASTEXITCODE) { throw "下载失败" }
   New-Item -ItemType Directory -Force "$HOME\.codex\skills" | Out-Null
   Copy-Item -Recurse -Force "$src\skills\gpt-iq-watch" "$HOME\.codex\skills\"
-  node "$HOME\.codex\skills\gpt-iq-watch\scripts\iqwatch.mjs" install --lang zh --every 15
+  node "$HOME\.codex\skills\gpt-iq-watch\scripts\iqwatch.mjs" install --lang zh
   if ($LASTEXITCODE) { throw "安装没有完成，请看上面的提示" }
 }
 ```
@@ -153,7 +151,7 @@ src="$(mktemp -d)" &&
 <details>
 <summary>关了 Codex 还会继续测吗？</summary>
 
-定时任务还在，但只有最近用过 Codex 才会发测试题。如果设成每 15 分钟测一次，退出后的 16 分钟内还可能再测一次。再用 Codex 时，监测会自动接着跑。
+定时任务还在，但只有最近用过 Codex 才会发测试题。按默认设置，退出后约 6 分钟内可能还会测最后一次。再用 Codex 时，它会自动接着测。
 
 </details>
 

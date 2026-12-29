@@ -6,7 +6,7 @@
 
 You ask Codex to change one file, check the diff, and let it handle the rest. If GPT starts slipping halfway through, you might come back to a dozen files that need a second look.
 
-We turned the checks we use at [ABC API](https://abcapi.net), our API relay, into an open-source Codex skill. With the setup below, it runs a background check **every 15 minutes** while you use Codex.
+We turned the checks we use at [ABC API](https://abcapi.net), our API relay, into an open-source Codex skill. By default, it runs a background check **every 5 minutes** while you use Codex.
 
 For tasks that take hours, that gives you near-real-time monitoring. If something looks off, you get a desktop notification. Your task keeps running unless you choose to pause it.
 
@@ -19,13 +19,13 @@ Sign in to Codex on macOS or Windows. You'll need [Node.js](https://nodejs.org) 
 **Paste both lines into Codex once.**
 
 ```text
-Follow “Manual install” in README.en.md to install this skill and turn on checks every 15 minutes.
+Follow “Manual install” in README.en.md to install this skill and turn on checks every 5 minutes.
 https://github.com/nature3868-create/gpt-iq-watch
 ```
 
-Then **open a new chat** and ask for “IQ watch status”. Check that monitoring is on, the interval is 15 minutes, and checks aren’t paused.
+Then **open a new chat** and ask for “IQ watch status”. Check that monitoring is on, the interval is 5 minutes, and checks aren’t paused.
 
-Already installed it? Just say “Set IQ watch to check every 15 minutes”. To run a check right away, say “Check if GPT is degraded”.
+If the interval is different, say “Set IQ watch to check every 5 minutes”. No need to reinstall. To run a check right away, say “Check if GPT is degraded”.
 
 Checks count toward your Codex quota. We've seen roughly 7,700 tokens per round, and one check can take several rounds. To use less, increase the interval between checks.
 
@@ -78,7 +78,7 @@ codex plugin add gpt-iq-watch@gpt-iq-watch
 Replace `<path>` below with the installation path printed by the second command, then run it.
 
 ```bash
-node "<path>/skills/gpt-iq-watch/scripts/iqwatch.mjs" install --lang en --every 15
+node "<path>/skills/gpt-iq-watch/scripts/iqwatch.mjs" install --lang en
 ```
 
 Finally, trust `gpt-iq-watch` in Codex **Settings → Hooks**. You may need to do this again after plugin updates. If macOS cannot find `codex`, it is at `/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex`.
@@ -121,8 +121,6 @@ To remove that data too, ask Codex to delete the settings, logs, and API key whe
 <details>
 <summary>Manual install</summary>
 
-The commands below use `--every 15` to set a 15-minute interval. On a fresh install, the default without this option is 5 minutes.
-
 **macOS Terminal**
 
 ```bash
@@ -130,7 +128,7 @@ src="$(mktemp -d)" &&
   git clone --depth 1 https://github.com/nature3868-create/gpt-iq-watch "$src/repo" &&
   mkdir -p ~/.codex/skills &&
   cp -R "$src/repo/skills/gpt-iq-watch" ~/.codex/skills/ &&
-  node ~/.codex/skills/gpt-iq-watch/scripts/iqwatch.mjs install --lang en --every 15
+  node ~/.codex/skills/gpt-iq-watch/scripts/iqwatch.mjs install --lang en
 ```
 
 **Windows PowerShell**
@@ -143,7 +141,7 @@ src="$(mktemp -d)" &&
   if ($LASTEXITCODE) { throw "Download failed" }
   New-Item -ItemType Directory -Force "$HOME\.codex\skills" | Out-Null
   Copy-Item -Recurse -Force "$src\skills\gpt-iq-watch" "$HOME\.codex\skills\"
-  node "$HOME\.codex\skills\gpt-iq-watch\scripts\iqwatch.mjs" install --lang en --every 15
+  node "$HOME\.codex\skills\gpt-iq-watch\scripts\iqwatch.mjs" install --lang en
   if ($LASTEXITCODE) { throw "Installation did not finish; see the message above" }
 }
 ```
@@ -153,7 +151,7 @@ src="$(mktemp -d)" &&
 <details>
 <summary>What happens when I quit Codex?</summary>
 
-The scheduler stays installed, but it only sends test prompts if you’ve used Codex recently. With a 15-minute interval, another check may run within about 16 minutes of quitting. Checks resume when you use Codex again.
+The scheduler stays installed. It looks for recent session activity before sending any test prompts. With the default interval, one last check may run within about six minutes of quitting. Checks then wait for new activity.
 
 </details>
 

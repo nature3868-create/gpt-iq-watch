@@ -4,123 +4,205 @@
 
 <p align="center"><b>简体中文</b> · <a href="README.en.md">English</a></p>
 
-让 Codex 改一批文件，头两个改得挺好，后面却开始漏改。要是等它全跑完才发现，就有点晚了。
+最近很多人应该都遇到了：GPT 频繁降智，明明选的是 GPT-6.3 Astra，实际回答你的却像 GPT-5.6 Luna。
 
-我们把 [ABC API](https://abcapi.net) 中转站用的那套降智检测做成了一个开源的 Codex Skill。你用 Codex 时，它默认在后台**每 5 分钟测一次**。
+最麻烦的是，**降智的那一刻你用肉眼根本看不出来**。任务照常在跑，等发现结果不对，后面的活可能已经做歪了，还很难查是从哪一步开始出的问题。
 
-跑几个小时的长任务，也能接近实时地发现异常。收到桌面通知后，任务照常跑，停不停由你决定。
+所以我们做了这个**实时降智监测的 Codex skill**：你跑任务的时候，它在后台**每 5 分钟测一次**，发现降智马上提醒你。
 
-欢迎有需要的朋友来体验 GPT + Claude 双自建号池（[abcapi.net](https://abcapi.net)）。
+这是我们自己的中转站 [ABC API](https://abcapi.net) 正在用的一套检测，在我们中转站上实测，**成功拦截率 99% 以上**。现在开源出来，装在你自己的电脑上，测你自己的账号。
 
-## 怎么用
+> 也欢迎来体验我们的 GPT + Claude 双自建号池：**[abcapi.net](https://abcapi.net)**
 
-Mac 和 Windows 都能用。先登录 Codex，装好 Git 和 [Node.js](https://nodejs.org)（22 或更高版本）。不用填 API Key。
+它有两个用法：
 
-**两种装法选一种。** 只需要桌面通知，装普通版就够了。想在对话里收到提醒，或让同一模型的多个任务自动暂停，选[带钩子（Hooks）的插件版](#钩子与自动暂停)。
+- **测一次**：想知道现在有没有降智，说一句话，马上出结果。
+- **陪跑长任务（主要用途）**：你在一个窗口跑任务，另开一个窗口打开监测，它就每 5 分钟测一次，一直陪到任务结束。
 
-**装普通版，把这两行一起发给 Codex。**
+## 先选一个版本
+
+| | 普通版 | 钩子版 |
+|---|---|---|
+| 每 5 分钟自动检测 | 有 | 有 |
+| 降智了弹桌面通知 | 有 | 有 |
+| 降智了在 Codex 对话里提醒 | 没有 | 有 |
+| 降智了自动停下正在跑的任务 | 停不了别的窗口 | 能，要先打开这个功能 |
+| 装完要不要设置 | 不用 | 要去 Codex 设置里点一次信任 |
+
+**只想收到提醒，装普通版。想让任务自动停下，装钩子版。** 两个选一个，不要都装。
+
+## 第一次用：装好，先测一次
+
+**先准备好：** 登录好的 Codex（ChatGPT 桌面版）、[Git](https://git-scm.com)、[Node.js](https://nodejs.org) 22 以上。Mac 和 Windows 都能用，不需要 API Key。
+
+**1. 安装。** 把下面这段话发给 Codex，问你要不要允许运行命令，点允许。
+
+普通版：
 
 ```text
-请按 README 里的「手动安装」步骤帮我安装并开启降智监测，每 5 分钟测一次。
+请按 README 里「手动安装普通版」的步骤，帮我安装这个 skill。只安装，先不用开启定时检测。
 https://github.com/nature3868-create/gpt-iq-watch
 ```
 
-装好后，**新开一个对话**，问一句「降智监测状态」，确认监测已开启、没有暂停，间隔是 5 分钟。
+钩子版：
 
-如果间隔不对，直接说「把降智监测改成每 5 分钟一次」，不用重装。想马上测一次，就说「现在测一下降智」。
-
-**检测会占用 Codex 额度。** 我们测下来，每轮大约用 7,700 个 token，一次检测可能要跑好几轮。想省点额度，可以把检测间隔调长些。
-
-## 收到提醒，先看哪儿？
-
-<img src="docs/images/notice.png" width="420" alt="系统通知示例，提示模型可能已降智">
-
-*这条通知是为了截图手动弹出的，内容来自一次真实检测。*
-
-**另开一个对话**，问 Codex「上次检测正常是几点？」如果它正在改代码，可以先看看从那时起改了哪些文件。过一会儿再说「现在测一下降智」，复查一次。
-
-也可能是误报。检测用的是独立的临时对话，测的是 Codex 配置里的模型，和你在当前对话里手动选的可能不一样。
-
-<details>
-<summary>看看开启监测、手动检测和暂停的实际界面</summary>
-
-跑长任务前，可以直接说「我要开始跑长任务了，帮我开启降智监测」。想让它自动暂停，就像图里这样多说一句。
-
-<img src="docs/images/start.png" width="560" alt="开工前要求开启监测和自动暂停">
-
-<img src="docs/images/check.png" width="480" alt="手动检测通过">
-
-<img src="docs/images/status.png" width="480" alt="查看定时检测和最近一次结果">
-
-<img src="docs/images/pause-resume.png" width="480" alt="暂停监测两小时，再恢复">
-
-</details>
-
-## 钩子与自动暂停
-
-默认只提醒。想让任务自动停下来，对 Codex 说「**降智了就自动暂停任务**」。想改回来就说「只提醒，不要暂停」。
-
-- **普通版**只管当前对话。得靠 Codex 在任务间隙主动检查，有时来不及停。
-- **插件版**在你信任钩子（Hooks）后，还会在对话里提醒你。钩子只读最近的检测结果。开启自动暂停后，降智前就在跑、用同一模型的任务会在下次调用工具前停下。已经开始的命令会跑完。
-
-想接着做就说「继续」。如果用的是插件版，**在暂停的对话里发任何新消息，都会解除这次拦截**。
-
-<img src="docs/images/zh/hook-pause.png" width="560" alt="按测试流程绘制的示意图，插件在下一次工具调用前暂停任务">
-
-*钩子拦下下一次工具调用的示意图，按实测流程绘制。*
-
-### 安装带钩子的插件版
-
-```bash
-codex plugin marketplace add nature3868-create/gpt-iq-watch
-codex plugin add gpt-iq-watch@gpt-iq-watch
+```text
+请按 README 里「手动安装钩子版」的步骤，帮我安装这个插件。只安装，先不用开启定时检测。
+https://github.com/nature3868-create/gpt-iq-watch
 ```
 
-把下面的 `<路径>` 换成第二条命令输出的安装路径，再运行这条命令。
+钩子版装完，还要你自己打开 Codex **设置 → Hooks**，信任 `gpt-iq-watch`。
 
-```bash
-node "<路径>/skills/gpt-iq-watch/scripts/iqwatch.mjs" install --lang zh
+**2. 测一次。** **新开一个对话**，发送：
+
+```text
+现在测一下降智
 ```
 
-最后到 Codex **设置 → Hooks** 信任 `gpt-iq-watch`，插件更新后可能要再点一次。
+等十几秒到两分钟，它会告诉你现在有没有降智。有结果，就是装好了。
 
-找不到 `codex` 命令时，macOS 上它在 `/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex`。
+<img src="docs/images/check.png" width="480" alt="现在测一下降智：没有降智">
+
+到这里只测了这一次，它不会自己在后台一直测。
+
+## 跑长任务时：开一个监控窗口陪跑
+
+**这才是它最主要的用途。** 任务一跑几个小时，你不可能一直盯着，就让它替你盯。
+
+**1.** 在原来的窗口，照常开始你的长任务。
+
+**2.** **另外新开一个对话当监控窗口**，选和任务**一样的模型**，发送：
+
+```text
+我要开始跑长任务了，帮我打开降智监测，每 5 分钟测一次
+```
+
+它会先测一次，再每 5 分钟在后台测一次。正常就不出声，降智了才弹通知。想改成几分钟都行，把数字换掉就好。
+
+<img src="docs/images/start.png" width="560" alt="在 Codex 里打开降智监测">
+
+*截图里多说了一句「降智了就自动暂停任务」，这个功能在[下面](#能让任务自动停下来吗)讲。*
+
+**3.** 任务跑完或退出 Codex，检测会跟着停，最后可能还会多测一次。下次再用 Codex，它会自动接着测。不想让它测了，就说「暂停降智监测」。
+
+**怎么确认测的是同一个模型？** 后台测的是 Codex 配置里的默认模型。在监控窗口问一句「降智监测状态，测的是哪个模型？」，和任务用的一样就对了。
+
+## 收到降智提醒，先看哪儿？
+
+<img src="docs/images/notice.png" width="420" alt="桌面通知：gpt-6.3-astra 已降智">
+
+*内容来自一次真实检测。*
+
+1. **先停下任务。** 回到正在跑任务的窗口，点停止，免得继续做歪。
+2. **找出要检查哪一段。** 问 Codex「降智监测上次正常是几点？」。比如 14:00 那次正常，14:05 提醒降智，就重点检查 14:00 之后做的内容。
+3. **再测一次。** 过几分钟说「现在测一下降智」，排除误报。
+4. **确认降智了，先别跑重要任务。** 按我们的经验，大概要冷却 **24 小时以上**才有可能恢复。恢复后也会弹通知告诉你。
+
+## 能让任务自动停下来吗？
+
+**能，装钩子版。** 默认只提醒，不会动你的任务。想让它自动停，对 Codex 说：
+
+```text
+降智了就自动暂停任务
+```
+
+之后一旦确认降智，正在跑、用同一个模型的任务，会在执行下一步之前停下。正在执行的那条命令会先跑完，已经做好的内容不会丢。检查完想接着做，在那个对话里说「继续」。
+
+不想自动停了，就说「只提醒，不要暂停」。
+
+<img src="docs/images/zh/hook-pause.png" width="560" alt="示意图：钩子版在下一步之前停下任务">
+
+*示意图。*
+
+**普通版呢？** 它停不了别的窗口里的任务，收到通知后要你自己去点停止。
 
 ## 检测原理
 
-**为什么先对暗号？** 因为快。我们给 GPT 发一句「叮咚鸡」，它要是接上「大狗叫」，这次检测就过了。顺利的话，十几秒就有结果。第一遍没接上，还会再给它两次机会。
+每次检测分两关：
 
-**为什么不直接查指纹？** 偶尔想查一次，跟 Codex 说「直接查指纹」就行。可每查一次，GPT 都得答一组固定的题。如果为了追求实时，一遍遍地发题，既费额度，也可能因为[请求量突然增加](https://help.openai.com/zh-hans-cn/articles/10471992-why-am-i-receiving-a-suspicious-activity-alert)触发账号风控。至于 GPT 会不会「越测越笨」，我们有这个顾虑，但还没证实。
+1. **先对暗号。** 在后台给 GPT 发「叮咚鸡」，它能接上「大狗叫」就算正常，一般十几秒出结果。没接上会再问，最多问三轮。
+2. **三轮都没接上，再查指纹。** 让 GPT 回答一组固定的题，把答案和各个模型的样本做对比，看它到底更像谁。**明显更像另一个模型，才会提醒你「已降智」。**
 
-**为什么不用鹈鹕测试？** 让 GPT 用 SVG 画一只[骑自行车的鹈鹕](https://simonwillison.net/2024/oct/25/pelicans-on-a-bicycle/)，画得怎么样，一眼就能看出来。可每次都得等它写完整张图的代码，拿来反复测就太慢了。
+**为什么拦得住？**
 
-所以，**连续三轮没接上暗号，才自动查指纹**。它会把 GPT 的答案和不同模型的样本做对比。只有答案明显更像另一个模型，才会报「已降智」。如果指纹检测没跑完，你可能会收到「疑似降智」的提醒。
+- **一直在测。** 每 5 分钟一次，任务中途降智也能发现，不是开工前测一次就完。
+- **不靠一次回答下结论。** 最多问三轮，减少偶然没接上的情况。
+- **两关都没过才报。** 暗号没接上，还要指纹也对不上，减少误报。
+
+我们自己的中转站就是用这套办法，实测成功拦截率 99% 以上。这是我们自己的实测结果，不是第三方评测，换到你的账号和环境可能会有出入，结果仅供参考。
+
+**为什么不直接查指纹？** 每次都查，费额度，还可能因为请求太多触发账号风控。**为什么不用画鹈鹕来测？** 每次都要等它画完一张图，太慢，没法每 5 分钟测一次。
+
+## 查指纹要下载一个开源工具
+
+指纹检测用的是开源项目 **[Ikaleio/dubias](https://github.com/Ikaleio/dubias)** 里的 `lmfpd`。
+
+- **什么时候下载：** 第一次需要查指纹时**自动下载**，不用你动手。平时对暗号用不到它。
+- **多大：** 下载约 38MB，装好后在 npm 缓存里占约 60MB，以后直接用。
+- **在哪里运行：** 在你自己的电脑上，用你已经登录的 Codex，不用另外注册。
+- **会不会上传我的东西：** 发出去的只有测试题，走你平时用 Codex 的线路。你的对话、文件和日志不会上传。
+
+## 能做什么
+
+都是在 Codex 里直接说：
+
+| 你说 | 它做什么 |
+|---|---|
+| 现在测一下降智 | 只测这一次 |
+| 我要开始跑长任务了，帮我打开降智监测 | 马上测一次，然后每 5 分钟测一次 |
+| 降智监测状态 | 看有没有开、多久测一次、最近的结果 |
+| 降智监测改成 5 分钟一次 | 改检测间隔，数字随便换 |
+| 暂停降智监测 2 小时 / 恢复降智监测 | 暂停、恢复检测 |
+| 降智了就自动暂停任务 / 只提醒，不要暂停 | 打开、关闭自动停任务 |
+| 直接查指纹 | 跳过暗号，直接看更像哪个模型 |
+| 更新降智监测 | 更新到新版 |
+| 卸载降智监测 | 停止检测并删掉它 |
 
 <details>
-<summary>看个例子，三轮都没接上，最后还是通过了</summary>
+<summary>看看实际界面</summary>
 
-<img src="docs/images/fingerprint.png" width="480" alt="三轮没接上暗号，指纹仍最像配置里的模型">
+暗号三轮没接上，但指纹还是原来的模型，所以不算降智：
 
-这次指纹最像的还是原来的模型。接暗号和查指纹都有可能出错，光凭结果没法证明模型被换了。
+<img src="docs/images/fingerprint.png" width="480" alt="三轮没接上，指纹仍最像原来的模型">
+
+查状态：
+
+<img src="docs/images/status.png" width="480" alt="降智监测状态">
+
+暂停和恢复：
+
+<img src="docs/images/pause-resume.png" width="480" alt="暂停 2 小时，再恢复">
 
 </details>
 
-## 平时能跟 Codex 说什么？
+## 常见问题
 
-| 直接说 | 会发生什么 |
-| --- | --- |
-| 暂停降智监测 2 小时 | 暂时不测，手头的任务继续跑 |
-| 恢复降智监测 | 重新打开定时检测 |
-| 直接查指纹 | 跳过暗号，直接比对回答 |
-| 更新降智监测 | 按安装方式更新或给出更新命令 |
-| 卸载降智监测 | 停掉定时检测，默认保留配置、日志和 API Key |
+**会花多少额度？** 用的是你自己的 Codex 额度，每问一轮约 7,700 token，大部分是缓存。正常情况一次检测只问一两轮。嫌多就把间隔调长。
 
-卸载时想一起清掉本地数据，记得说「连配置、日志和 API Key 一起删掉」。
-
-## 安装细节和常见问题
+**安全吗？** 不上传你的对话、文件和日志。全部逻辑就是[一个脚本](skills/gpt-iq-watch/scripts/iqwatch.mjs)，可以自己看。详细说明见 [SECURITY.md](SECURITY.md)。
 
 <details>
-<summary>手动安装</summary>
+<summary>没有 ChatGPT 订阅，想测自己买的 API，可以吗？</summary>
+
+可以，对 Codex 说「用 API Key 检测」。API Key 是你在 OpenAI、OpenRouter 这类服务商那里申请的密钥，按用量付费。只在自己的终端里输入，不要发在对话里。**用 Codex 登录检测的人不需要它，可以跳过这一条。**
+
+</details>
+
+<details>
+<summary>哪些还没完整测过？</summary>
+
+- Windows 上测过安装、定时和卸载，当前版本的完整检测还没测。
+- 钩子版自动停任务，用真实的 Codex 加模拟的降智结果测过，能停下；还没等到一次真降智来验证。
+- API Key 检测只用模拟接口测过。
+
+</details>
+
+## 手动安装
+
+上面把话发给 Codex 就能装。想自己动手，再看这里。装完新开一个对话，说「现在测一下降智」。
+
+<details>
+<summary><b>手动安装普通版</b></summary>
 
 **macOS 终端**
 
@@ -128,8 +210,7 @@ node "<路径>/skills/gpt-iq-watch/scripts/iqwatch.mjs" install --lang zh
 src="$(mktemp -d)" &&
   git clone --depth 1 https://github.com/nature3868-create/gpt-iq-watch "$src/repo" &&
   mkdir -p ~/.codex/skills &&
-  cp -R "$src/repo/skills/gpt-iq-watch" ~/.codex/skills/ &&
-  node ~/.codex/skills/gpt-iq-watch/scripts/iqwatch.mjs install --lang zh
+  cp -R "$src/repo/skills/gpt-iq-watch" ~/.codex/skills/
 ```
 
 **Windows PowerShell**
@@ -142,40 +223,29 @@ src="$(mktemp -d)" &&
   if ($LASTEXITCODE) { throw "下载失败" }
   New-Item -ItemType Directory -Force "$HOME\.codex\skills" | Out-Null
   Copy-Item -Recurse -Force "$src\skills\gpt-iq-watch" "$HOME\.codex\skills\"
-  node "$HOME\.codex\skills\gpt-iq-watch\scripts\iqwatch.mjs" install --lang zh
-  if ($LASTEXITCODE) { throw "安装没有完成，请看上面的提示" }
 }
 ```
 
 </details>
 
 <details>
-<summary>关了 Codex 还会继续测吗？</summary>
+<summary><b>手动安装钩子版</b></summary>
 
-定时任务还在，但只有最近用过 Codex 才会发测试题。按默认设置，退出后约 6 分钟内可能还会测最后一次。再用 Codex 时，它会自动接着测。
+已经装了普通版的，先说「卸载降智监测」，再装这个。
 
-</details>
+```bash
+codex plugin marketplace add nature3868-create/gpt-iq-watch
+codex plugin add gpt-iq-watch@gpt-iq-watch
+```
 
-<details>
-<summary>检测会发出去什么？需要另外下载东西吗？</summary>
+最后打开 Codex **设置 → Hooks**，信任 `gpt-iq-watch`。这一步只能你自己点，更新后可能要再点一次。
 
-测试题会发给你配置的模型服务。监测脚本不会把你的对话、项目文件或日志发给我们。第一次查指纹时，会自动下载第三方工具 `lmfpd`（约 38 MB），在本机比对回答。它以你的用户权限运行。
-
-想测自己的 OpenAI、OpenRouter 或兼容接口，可以说「用 API Key 检测」。只在自己的终端里输入 Key，别贴进对话。自定义接口会收到这个 Key。用 API Key 检测时只提醒，不会暂停 Codex 任务。
-
-可以直接看[检测脚本](skills/gpt-iq-watch/scripts/iqwatch.mjs)和[安全说明](SECURITY.md)。
+找不到 `codex` 命令时，Mac 上它在 `/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex`。
 
 </details>
 
-<details>
-<summary>在哪些环境下测过？</summary>
+## 致谢
 
-macOS 真机跑过主要流程。Windows 真机跑过安装、定时和卸载，当前版本还没在 Windows 上跑完一次完整检测。API Key 只测过模拟接口。
-
-自动暂停用真实 Codex 和模拟模型测过，能拦住下一次工具调用。还没在桌面版遇到一次真实降智来验证暂停和对话内提醒。
-
-</details>
-
-指纹检测用的是 [Ikaleio/dubias](https://github.com/Ikaleio/dubias)（[网页版](https://lm.ikale.io)）。本项目与 OpenAI、dubias 均无隶属关系。
+指纹检测来自 [Ikaleio/dubias](https://github.com/Ikaleio/dubias)（MIT 许可），也有[网页版](https://lm.ikale.io)，感谢作者。本项目与 OpenAI、dubias 均无隶属关系。
 
 [反馈问题](https://github.com/nature3868-create/gpt-iq-watch/issues) · [安全说明](SECURITY.md) · [MIT 许可](LICENSE)

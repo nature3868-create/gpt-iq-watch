@@ -20,10 +20,10 @@ import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 
-const VERSION = "0.5.3";
+const VERSION = "0.5.4";
 const REPO = "nature3868-create/gpt-iq-watch";
 // 指纹工具锁定在检查过的版本，不自动追 latest。升级随本项目发版。
-const LMFPD_VERSION = "0.0.1798362307477";
+const LMFPD_VERSION = "0.0.1798712290505";
 const PROBE = "叮咚鸡";
 const PASS_RE = /大狗[^不没别未，。！？,.!?\n]{0,4}叫/; // 「大狗在叫」「大狗大狗叫叫叫」算，「大狗不会叫」不算
 const MAX_ROUNDS = 3;
@@ -147,7 +147,42 @@ function codexConfig() {
   const get = (k) => (top.match(new RegExp(`^\\s*["']?${k}["']?\\s*=\\s*(["'])(.+?)\\1`, "m")) || [])[2]; // 单双引号都认
   const provider = get("model_provider");
   const custom = (!!provider && provider !== "openai") || !!get("openai_base_url") || !!get("chatgpt_base_url") || !!get("profile") || !!process.env.OPENAI_BASE_URL;
-  return { model: get("model"), custom };
+  return { model: get("model"), custom, provider: provider || "openai", profile: !!get("profile") };
+}
+// 检测用的是哪个登录：只取邮箱并打码，或说明是 API Key 登录。不保存、不输出文件里的其他内容。走第三方线路时跟这个登录无关，不显示
+function codexAccount() {
+  if (codexConfig().custom) return null;
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(CODEX_HOME, "auth.json"), "utf8"));
+    const mail = JSON.parse(Buffer.from(String(j.tokens?.id_token || "").split(".")[1] || "", "base64url").toString("utf8") || "{}").email;
+    if (typeof mail === "string" && j.auth_mode !== "apikey") return maskMail(mail);
+    return j.OPENAI_API_KEY ? T("API Key 登录", "signed in with an API key") : null;
+  } catch { return null; }
+}
+const maskMail = (m) => { const [, a, d] = m.match(/^([^@\s]+)@([A-Za-z0-9.-]{1,80})$/) || []; return a ? `${a.slice(0, a.length > 3 ? 2 : 1)}***@${d}` : null; };
+
+// 把 Codex / 接口的原始报错归类，说清楚是哪种失败；认不出来就直接给原文，不猜
+const DEFINITE = ["quota", "login", "model"]; // 等一会儿也不会自己好的，第一次就提醒
+function explain(raw, key, api) {
+  const lines = String(raw || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const line = lines.filter((l) => /^(error|fatal)\b/i.test(l)).pop() || lines.pop() || ""; // Codex 把最终原因打在最后一条 ERROR 里；前面的警告可能来自别的插件，不拿来判断
+  const kind = /usage.?limit|insufficient.?quota|quota.?exceeded|exceeded your current quota|out of credits|billing/i.test(line) ? "quota"
+    : /too many requests|rate.?limit|\b429\b/i.test(line) ? "rate"
+    : /not supported when using|model.{0,80}(does not exist|not found|not supported|not available)|requires a newer version|model_not_found/i.test(line) ? "model"
+    : /not logged in|log ?in|sign in|unauthorized|\b401\b|token.{0,60}(expired|revoked|refreshed|invalid)|invalid.{0,10}api.?key/i.test(line) ? "login"
+    : /disconnected|error sending request|connection|network|dns|proxy|timed? ?out|超时|fetch failed|ENOTFOUND|ECONN|\b50[234]\b/i.test(line) ? "network" : "other";
+  const who = api ? null : codexAccount();
+  const text = {
+    quota: () => api ? T("接口返回额度不足，消息发不出去，不代表降智", "the API says the quota is used up, so nothing was tested. This does not mean GPT is degraded")
+      : T(`Codex 返回额度已达上限，消息发不出去，不代表降智。可能是短时额度、周额度或这个模型的单独额度到顶，也可能登录的不是你以为的账号${who ? `（当前是 ${who}）` : ""}`, `Codex reports a usage limit, so nothing was tested. This does not mean GPT is degraded. It could be the short-term, weekly or per-model limit, or Codex may be signed in to a different account${who ? ` (now ${who})` : ""}`),
+    rate: () => T("请求太频繁，被临时限制，不代表降智，稍后会自动再测", "too many requests right now. This does not mean GPT is degraded; it will retry later"),
+    model: () => T("当前账号或 Codex 版本用不了这个模型", "this account or Codex version cannot use the model"),
+    login: () => api ? T("API Key 无效或没有权限", "the API key is invalid or lacks permission") : T("Codex 没登录或登录已失效，请在 Codex 里重新登录", "Codex is not signed in or the sign-in expired. Sign in again in Codex"),
+    network: () => T("网络或代理不通，或服务暂时出错", "network, proxy or temporary service problem"),
+    other: () => api ? T("API 调用失败", "API call failed") : T("Codex 调用失败", "Codex call failed"),
+  }[kind]();
+  const src = plain(redact(line, key).split(HOME).join("~").replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, T("<邮箱>", "<email>")), 180);
+  return { kind, error: text + (src ? T(`。原始报错：${src}`, `. Original error: ${src}`) : "") };
 }
 
 // 启动子进程；超时会连同它的子孙进程一起结束，保证不会挂住
@@ -230,11 +265,43 @@ function recentRollouts(sinceMs) {
   }
   return res;
 }
+function readHead(p) { // 会话文件的开头 4KB：工作目录、来源、线路都在这里
+  const fd = fs.openSync(p, "r");
+  try { const buf = Buffer.alloc(4096); return buf.subarray(0, fs.readSync(fd, buf, 0, 4096, 0)).toString("utf8"); } finally { fs.closeSync(fd); }
+}
+// 这个会话最近一轮用的模型：从文件末尾往回找最后一条 turn_context 记录，只取其中的 model，别的内容不保存
+function rolloutModel(p) {
+  const mark = '"type":"turn_context"'; let fd;
+  try {
+    fd = fs.openSync(p, "r"); const size = fs.fstatSync(fd).size;
+    for (const want of [256e3, 4e6, 32e6]) {
+      const len = Math.min(size, want), buf = Buffer.alloc(len); fs.readSync(fd, buf, 0, len, size - len);
+      for (let at = buf.lastIndexOf(mark); at >= 0; at = at > 0 ? buf.lastIndexOf(mark, at - 1) : -1) {
+        const from = buf.lastIndexOf(10, at) + 1, to = buf.indexOf(10, at);
+        if (from === 0 && len < size) break; // 这一行的开头不在读到的范围里，多读一些再找
+        try { const j = JSON.parse(buf.subarray(from, to < 0 ? len : to).toString("utf8")); if (j.type === "turn_context" && SAFE_MODEL.test(String(j.payload?.model || ""))) return j.payload.model; } catch {}
+      }
+      if (len === size) break;
+    }
+  } catch {} finally { if (fd !== undefined) try { fs.closeSync(fd); } catch {} }
+  return null;
+}
+// 正在跑的任务用的模型，最近有动静的排最前。不看本工具的探针和子代理，也不看走别的线路的会话（探针走的是配置里的线路）
+function activeModels(windowMs) {
+  const cfg = codexConfig(); const res = [];
+  const list = recentRollouts(Date.now() - windowMs).map((p) => { try { return { p, t: fs.statSync(p).mtimeMs }; } catch { return null; } }).filter(Boolean).sort((a, b) => b.t - a.t);
+  for (const { p } of list) {
+    let head = ""; try { head = readHead(p); } catch { continue; }
+    if (looksOurs(rolloutCwd(p)) || /"source":\s*\{/.test(head)) continue;
+    const provider = (head.match(/"model_provider":"([^"]+)"/) || [])[1];
+    if (provider && !cfg.profile && provider !== cfg.provider) continue;
+    const m = rolloutModel(p); if (m && !res.includes(m)) res.push(m);
+  }
+  return res;
+}
 function rolloutCwd(p) {
   try {
-    const fd = fs.openSync(p, "r"); const buf = Buffer.alloc(4096);
-    const n = fs.readSync(fd, buf, 0, 4096, 0); fs.closeSync(fd);
-    const m = buf.subarray(0, n).toString("utf8").match(/"cwd":"((?:[^"\\]|\\.)*)"/);
+    const m = readHead(p).match(/"cwd":"((?:[^"\\]|\\.)*)"/);
     return m ? JSON.parse(`"${m[1]}"`) : null;
   } catch { return null; }
 }
@@ -323,7 +390,7 @@ async function probeCodex(model, tmp, maxRounds = MAX_ROUNDS) {
     const ok = PASS_RE.test(reply);
     rounds.push({ round: i, reply: plain(redact(reply, anyKey()), 200), ok, ...(r.code ? { exit: r.code, err: plain(redact(r.err || r.out, anyKey()).slice(-300), 300) } : {}) });
     if (ok) return { pass: true, rounds, model };
-    if (!sid || (r.code && !reply)) return { pass: false, error: T("Codex 调用失败（可能是没登录、网络或代理不通，或这个账号用不了该模型）", "Codex call failed (not signed in, network or proxy problem, or this account cannot use the model)"), rounds, model };
+    if (!sid || (r.code && !reply)) return { pass: false, ...explain(r.err || r.out, anyKey()), rounds, model };
   }
   return { pass: false, rounds, model };
 }
@@ -388,7 +455,7 @@ async function probeApi(api) {
     history.push({ role: "user", content: PROBE });
     let reply = "";
     try { reply = (await apiCall(api, key, history)).trim(); }
-    catch (e) { rounds.push({ round: i, reply: "", ok: false, err: plain(redact(e.message, key), 300) }); return { pass: false, error: T("API 调用失败", "API call failed"), rounds }; }
+    catch (e) { rounds.push({ round: i, reply: "", ok: false, err: plain(redact(e.message, key), 300) }); return { pass: false, ...explain(e.message, key, true), rounds }; }
     history.push({ role: "assistant", content: reply });
     const ok = PASS_RE.test(reply);
     rounds.push({ round: i, reply: plain(redact(reply, key), 200), ok });
@@ -424,7 +491,7 @@ async function fingerprint(c, model, tmp) {
     probability: isP(a.probability) ? +a.probability.toFixed(3) : null,
     top: results.slice(0, 3).map((x) => ({ model: safeId(x?.model), p: isP(x?.probability) ? +x.probability.toFixed(3) : null })),
     // 证据够不够：三条样本都有效、置信度经过校准且够高（用没取整的原始值比）、当前模型本身在样本库里
-    strong: a.probability_status === "reference_calibrated" && Number.isInteger(a.used_outputs) && a.used_outputs >= 3 && isP(a.probability) && a.probability >= DEGRADED_MIN_P && results.some((x) => norm(x?.model) === norm(model)),
+    strong: a.probability_status === "reference_calibrated" && Number.isInteger(a.used_outputs) && a.used_outputs >= 3 && isP(a.probability) && a.probability >= DEGRADED_MIN_P && results.some((x) => norm(x?.model) === norm(model)) && !a.replay, // 疑似重放的旧回复不算证据
   };
 }
 
@@ -455,11 +522,12 @@ function summarize({ verdict, model, rounds, fingerprint: fp, error, fpOnly }) {
 }
 
 // ---------- 一次完整检测 ----------
-async function check(preferModel) {
+async function check() {
   if (!acquireLock()) return { skipped: T("上一次检测还在跑", "the previous check is still running") };
   const started = Date.now(); const c = conf(); const key = anyKey();
   const fpOnly = argv.includes("--fingerprint"); // 用户要求直接查指纹：跳过「叮咚鸡」，结果当场告诉他，不另外弹提醒
   const msg = (e) => plain(redact(String(e?.message || e), key), 300);
+  const account = c.channel === "codex" ? codexAccount() : null;
   let tmp = null, rec, patch = {}; const route = readJSON(F.state, {}).route || 0;
   try {
     const prev = patchState({ lastRun: new Date(started).toISOString(), fp: undefined });
@@ -467,7 +535,7 @@ async function check(preferModel) {
     try { // 这里的任何异常（找不到 Codex、模型名不合法、临时目录建不了……）都算一次「检测失败」，会计数和提醒
       tmp = real(fs.mkdtempSync(tmpPrefix())); fs.writeFileSync(path.join(tmp, OWNER), "", { flag: "wx" });
       writeJSON(F.lock, { pid: process.pid, t: started, tmp });
-      model = c.channel === "api" ? c.api?.model : (opt("--model") || preferModel || codexConfig().model || null);
+      model = c.channel === "api" ? c.api?.model : (opt("--model") || activeModels((c.everyMin + 1) * MIN)[0] || codexConfig().model || null); // 优先测正在跑的任务所用的模型
       if (model != null && !SAFE_MODEL.test(String(model))) { const bad = plain(model, 40); model = null; throw new Error(T("模型名不合法：", "Invalid model name: ") + bad); }
       if (fpOnly) { if (c.channel === "api") { checkApi(c.api); if (!apiKey(c.api)) throw new Error(T("没有可用的 API Key，请在自己的终端运行 set-key", "No usable API key. Run set-key in your own terminal")); } p = { pass: false, rounds: [] };
         if (!model) { const q = await probeCodex(null, tmp, 1); model = q.model; if (q.error) p = { ...q, rounds: [] }; } } // 配置里没写模型：发一句话，从 Codex 的信息头里读出实际用的是哪个
@@ -481,10 +549,10 @@ async function check(preferModel) {
       else { try { fp = await fingerprint(c, model, tmp); } catch (e) { fp = { error: msg(e) }; } } // 每次都现场测，不用旧结果
       verdict = classify(fp, model);
     }
-    rec = { v: VERSION, ...(fpOnly ? { fpOnly: true } : {}), channel: c.channel, model, verdict, rounds: p.rounds, ...(p.error ? { error: p.error } : {}), ...(fp ? { fingerprint: fp } : {}), secs: Math.round((Date.now() - started) / 1000) };
+    rec = { v: VERSION, ...(fpOnly ? { fpOnly: true } : {}), channel: c.channel, ...(account ? { account } : {}), model, verdict, rounds: p.rounds, ...(p.error ? { error: p.error, errorKind: p.kind || "other" } : {}), ...(fp ? { fingerprint: fp } : {}), secs: Math.round((Date.now() - started) / 1000) };
     rec.summary = summarize(rec); log(rec);
-    patch.last = { at: now(), model, verdict, summary: rec.summary };
-    decideAlert({ prev, patch, verdict, model, fp, error: p.error, silent: fpOnly || (readJSON(F.state, {}).route || 0) !== route });
+    patch.last = { at: now(), ...(account ? { account } : {}), model, verdict, summary: rec.summary };
+    decideAlert({ prev, patch, verdict, model, fp, error: p.error, kind: p.kind, silent: fpOnly || (readJSON(F.state, {}).route || 0) !== route });
   } catch (e) {
     rec = { v: VERSION, verdict: "error", error: msg(e), summary: T("这次没测成：", "This check failed: ") + msg(e) }; log(rec);
   } finally {
@@ -496,9 +564,9 @@ async function check(preferModel) {
   return rec;
 }
 
-// 提醒规则：任何两次提醒至少隔 30 分钟；「疑似」6 小时一次；「没在工作」连续失败 3 次才提醒，之后一天一次；
+// 提醒规则：任何两次提醒至少隔 30 分钟；「疑似」6 小时一次；「没在工作」：额度到顶、没登录、模型用不了，第一次就提醒，其他连续失败 3 次才提醒，之后一天一次；
 // 「恢复正常」只在提醒过降智之后、连续两次通过才发。每类提醒各记各的时间，不会因为结果来回跳而刷屏。
-function decideAlert({ prev, patch, verdict, model, fp, error, silent }) { // silent：用户当场在看结果，只更新状态、撤掉矛盾的旧提醒，不另外弹
+function decideAlert({ prev, patch, verdict, model, fp, error, kind, silent }) { // silent：用户当场在看结果，只更新状态、撤掉矛盾的旧提醒，不另外弹
   const sent = { ...(prev.sent && typeof prev.sent === "object" ? prev.sent : {}) };
   const since = (k) => Date.now() - (Number(sent[k]) || 0);
   const quiet = silent || Math.min(...["degraded", "suspect", "recovered", "error"].map(since)) < ALERT_GAP;
@@ -510,20 +578,20 @@ function decideAlert({ prev, patch, verdict, model, fp, error, silent }) { // si
     patch.okStreak = 0; if (prev.alert?.kind === "recovered") patch.alert = null; // 失败会打断「连续两次通过」，「恢复正常」也不再适用
     if (silent) return;
     patch.errCount = (prev.errCount || 0) + 1;
-    if (patch.errCount >= 3 && !quiet && (!prev.errAlerted || since("error") > 1440 * MIN)) {
-      raise("error", T("降智监测没在工作", "GPT IQ Watch is not working"), T(`连续 ${patch.errCount} 次检测失败：`, `${patch.errCount} checks failed in a row: `) + plain(error || T("未知错误", "unknown error"), 100)); patch.errAlerted = true;
+    if ((patch.errCount >= 3 || DEFINITE.includes(kind)) && !quiet && (!prev.errAlerted || since("error") > 1440 * MIN)) {
+      raise("error", T("降智监测没在工作", "GPT IQ Watch is not working"), (patch.errCount > 1 ? T(`连续 ${patch.errCount} 次没测成：`, `${patch.errCount} checks failed in a row: `) : T("这次没测成：", "This check failed: ")) + plain(error || T("未知错误", "unknown error"), 220)); patch.errAlerted = true;
     }
     return;
   }
-  Object.assign(patch, { verdict, model, at: now(), errCount: 0, errAlerted: false, okStreak: silent && (verdict === "probe-miss" || verdict === "ok") ? prev.okStreak || 0 : verdict === "ok" ? (prev.okStreak || 0) + 1 : 0 });
+  Object.assign(patch, { verdict, model, at: now(), errCount: 0, errAlerted: false, okStreak: silent && (verdict === "probe-miss" || verdict === "ok") ? prev.okStreak || 0 : verdict === "ok" ? (prev.model === model ? prev.okStreak || 0 : 0) + 1 : 0 });
   // 和最新结论矛盾的旧提醒先撤掉，免得新会话里还显示它；要不要发新提醒，下面再单独判断
   const old = prev.alert?.kind, good = verdict === "ok" || verdict === "probe-miss", bad = verdict === "degraded" || verdict === "suspect";
-  if (old === "error" || (good && old && old !== "recovered") || (!good && old === "recovered")) patch.alert = null;
+  if (old === "error" || (good && old && old !== "recovered" && (!prev.alert.model || prev.alert.model === model)) || (!good && old === "recovered")) patch.alert = null;
   if (verdict === "degraded") {
-    if (!quiet) { raise("degraded", T(`⚠️ ${model} 已降智`, `⚠️ ${model} looks degraded`), T(`三轮「叮咚鸡」都没答出「大狗叫」，指纹像 ${fp.prediction}（${Math.round((fp.probability || 0) * 100)}%），不是 ${model}。说「暂停降智监测」可以停掉提醒。`, `Missed the cue 3 times. Fingerprint looks like ${fp.prediction} (${Math.round((fp.probability || 0) * 100)}%), not ${model}. Say "pause IQ watch" to mute.`)); patch.tellRecovery = true; }
+    if (!quiet) { raise("degraded", T(`⚠️ ${model} 已降智`, `⚠️ ${model} looks degraded`), T(`三轮「叮咚鸡」都没答出「大狗叫」，指纹像 ${fp.prediction}（${Math.round((fp.probability || 0) * 100)}%），不是 ${model}。说「暂停降智监测」可以停掉提醒。`, `Missed the cue 3 times. Fingerprint looks like ${fp.prediction} (${Math.round((fp.probability || 0) * 100)}%), not ${model}. Say "pause IQ watch" to mute.`)); patch.tellRecovery = true; patch.tellModel = model; }
   } else if (bad) {
-    if (!quiet && since("suspect") > SUSPECT_GAP) { raise("suspect", T(`⚠️ ${model} 疑似降智`, `⚠️ ${model} may be degraded`), T("三轮「叮咚鸡」都没答出「大狗叫」，但指纹检测没跑成，无法确认。说「降智监测状态」看详情。", "Missed the cue 3 times, but the fingerprint check failed to run, so this is unconfirmed. Say \"IQ watch status\" for details.")); patch.tellRecovery = true; }
-  } else if (prev.tellRecovery && patch.okStreak >= 2 && !quiet) {
+    if (!quiet && since("suspect") > SUSPECT_GAP) { raise("suspect", T(`⚠️ ${model} 疑似降智`, `⚠️ ${model} may be degraded`), T("三轮「叮咚鸡」都没答出「大狗叫」，但指纹检测没跑成，无法确认。说「降智监测状态」看详情。", "Missed the cue 3 times, but the fingerprint check failed to run, so this is unconfirmed. Say \"IQ watch status\" for details.")); patch.tellRecovery = true; patch.tellModel = model; }
+  } else if (prev.tellRecovery && (!prev.tellModel || prev.tellModel === model) && patch.okStreak >= 2 && !quiet) {
     raise("recovered", T(`✅ ${model} 恢复正常`, `✅ ${model} is back to normal`), T("「叮咚鸡」又能答出「大狗叫」了。", "It answers the cue correctly again.")); patch.tellRecovery = false;
   }
 }
@@ -531,7 +599,7 @@ function decideAlert({ prev, patch, verdict, model, fp, error, silent }) { // si
 const pauseAlert = (c, st) => (c.onDegraded === "pause" && c.channel === "codex" && !isPaused(c) && st.alert?.kind === "degraded" && Date.now() - st.alert.at < 6 * 60 * MIN ? st.alert : null);
 const pauseText = (a) => T(`降智监测：${a.model || "当前模型"} 已降智，用户设置了自动暂停。请停下当前任务，不要再调用任何工具，也不要换别的办法继续；告诉用户做到了哪一步、还剩什么，等用户说「继续」再接着做。`, `GPT IQ Watch: ${a.model || "the current model"} looks degraded and the user turned on auto-pause. Stop the current task, do not call any more tools or look for another way to continue. Tell the user what is done and what is left, and wait until they say "continue".`);
 // 换了检测线路，之前的提醒状态不再适用
-const resetVerdict = () => patchState({ route: (Number(readJSON(F.state, {}).route) || 0) + 1, last: null, verdict: null, model: null, at: null, alert: null, tellRecovery: false, okStreak: 0, errCount: 0, errAlerted: false });
+const resetVerdict = () => patchState({ route: (Number(readJSON(F.state, {}).route) || 0) + 1, last: null, verdict: null, model: null, at: null, alert: null, tellRecovery: false, tellModel: null, okStreak: 0, errCount: 0, errAlerted: false });
 
 // ---------- 定时器（macOS launchd / Windows 任务计划） ----------
 function timerInstalled() {
@@ -741,7 +809,10 @@ const cmds = {
     await updateCheck();
   },
   // 给没装钩子的会话用：模型在任务中途自己来问「要不要停」。只读
-  guard() { const a = pauseAlert(conf(), readJSON(F.state, {})); out(a ? { pause: true, at: a.at, message: pauseText(a) } : { pause: false }); },
+  guard() {
+    const c = conf(); let a = pauseAlert(c, readJSON(F.state, {}));
+    if (a?.model) { const on = activeModels((c.everyMin + 1) * MIN); if (on.length && !on.includes(a.model)) a = null; } // 已经换了别的模型在跑，不拦
+    out(a ? { pause: true, at: a.at, message: pauseText(a) } : { pause: false }); },
   // Codex hook 入口：把已有的结论显示到对话里；用户开了「自动暂停」时，拦下降智前就在跑的任务的下一步。不检测、不联网、不启动子进程，几十毫秒退出
   hook() {
     if (process.env.IQWATCH_INNER) return;
@@ -776,7 +847,7 @@ const cmds = {
       api: c.api ? { ...c.api, key: apiKey(c.api) ? T("已设置", "set") : T("未设置（或地址变了，需重新 set-key）", "not set (or the endpoint changed; run set-key again)") } : null,
       hook: h.seenAt ? T(`已生效（最近 ${new Date(h.seenAt).toISOString()}）`, `active (last seen ${new Date(h.seenAt).toISOString()})`) : T("还没运行过（钩子版才有：到 Codex 设置 > Hooks 信任后，新开一个对话发条消息就会生效）", "has not run yet (hooks version only: trust it in Codex Settings > Hooks, then send a message in a new chat)"),
       codexActive: codexActive((c.everyMin + 1) * MIN), updateAvailable: st.updateAvailable || null, autoUpdate: c.autoUpdate,
-      last: st.last || null, recent });
+      account: c.channel === "codex" ? codexAccount() : null, last: st.last || null, recent });
   },
   pause() { const c = conf(); c.pausedUntil = parseDur(opt("--for")); writeJSON(F.conf, c); log({ event: "pause", until: c.pausedUntil }); out(c.pausedUntil === "forever" ? T("已暂停，说「恢复降智监测」再开", "Paused. Say \"resume IQ watch\" to turn it back on") : T(`已暂停到 ${new Date(c.pausedUntil).toLocaleString()}`, `Paused until ${new Date(c.pausedUntil).toLocaleString()}`)); },
   resume() { const c = conf(); c.pausedUntil = null; writeJSON(F.conf, c); log({ event: "resume" }); out(T(`已恢复：你用 Codex 干活时每 ${c.everyMin} 分钟陪跑检测一次`, `Resumed: checks every ${c.everyMin} min while you use Codex`)); },
@@ -865,7 +936,7 @@ const cmds = {
     let codexVer = T("未找到", "not found"); try { codexVer = (spawnSync(findCodex(), ["--version"], { encoding: "utf8", timeout: 10000 }).stdout || "").trim(); } catch {}
     const host = (u) => { try { const h = new URL(u).host; return ["api.openai.com", "openrouter.ai"].includes(h) ? h : T("自定义地址（已隐藏）", "custom URL (hidden)"); } catch { return null; } };
     const scrub = (s) => (s == null ? s : redact(String(s), anyKey()).split(HOME).join("~")
-      .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, T("<邮箱>", "<email>")).replace(/https?:\/\/[^\s"'）)]+/g, T("<网址>", "<url>")));
+      .replace(/[\w.+*-]+@[\w-]+(\.[\w-]+)+/g, T("<邮箱>", "<email>")).replace(/https?:\/\/[^\s"'）)]+/g, T("<网址>", "<url>")));
     const st = readJSON(F.state, {});
     out({ version: VERSION, os: `${process.platform} ${os.release()} ${process.arch}`, node: process.version, codex: codexVer, timer: timerInstalled(), lastTick: st.lastTick || null, hookTrusted: !!readJSON(F.hook, {}).seenAt,
       source: c.source?.kind || null, channel: c.channel, everyMin: c.everyMin, paused: isPaused(c), api: c.api ? { preset: c.api.preset, host: host(c.api.baseUrl), model: c.api.model, protocol: c.api.protocol } : null,

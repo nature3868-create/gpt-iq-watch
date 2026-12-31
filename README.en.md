@@ -87,7 +87,7 @@ It checks once, then every 5 minutes in the background. It stays quiet while thi
 
 **3.** When the task finishes or you quit Codex, checks stop too, though one last check may still run. They pick up again the next time you use Codex. To stop them, say "Pause IQ watch".
 
-**Is it testing the same model?** Background checks use the default model in your Codex configuration. In the monitoring window, ask "IQ watch status, which model are you testing?" and compare it with your task's model.
+**Which model does it test?** The one your running task is using. If you run tasks on different models at once, each check covers the most recently active one. To confirm, ask "IQ watch status, which model and account are you testing?"
 
 ## Got an alert? Where to look first
 
@@ -188,6 +188,8 @@ When we publish a new release on GitHub, your copy can follow.
 ## FAQ
 
 **How much quota does it use?** It uses your own Codex quota, about 7,700 tokens per round, mostly cached. A normal check takes one or two rounds. To use less, make the interval longer.
+
+**Does "check failed" mean GPT is degraded?** No, it means the test message never got through. You'll see why, such as a usage limit, a missing sign-in or a network problem, along with the original error. If it reports a usage limit but you think you have plenty left, check that the account shown (email masked) is the one you expect.
 
 **Is it safe?** It doesn't upload your chats, files or logs. All the logic is in [one script](skills/gpt-iq-watch/scripts/iqwatch.mjs) you can read. See [SECURITY.en.md](SECURITY.en.md) for details.
 

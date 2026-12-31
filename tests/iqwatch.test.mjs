@@ -26,7 +26,7 @@ if (a.includes("--help")) { console.log(process.env.FAKE_OLD_CODEX ? "-c -m -s -
 const dir = process.env.FAKE_DIR; const cnt = path.join(dir, "count");
 const n = (fs.existsSync(cnt) ? +fs.readFileSync(cnt, "utf8") : 0) + 1; fs.writeFileSync(cnt, String(n));
 fs.appendFileSync(path.join(dir, "codex-args.jsonl"), JSON.stringify(a) + "\\n");
-if (process.env.FAKE_CODEX_FAIL) { console.error("not logged in"); process.exit(1); }
+if (process.env.FAKE_CODEX_FAIL) { console.error(process.env.FAKE_CODEX_FAIL === "1" ? "boom" : process.env.FAKE_CODEX_FAIL); process.exit(1); }
 const replies = JSON.parse(process.env.FAKE_REPLIES || "[]");
 fs.writeFileSync(a[a.indexOf("-o") + 1], replies[n - 1] ?? "嗯？"); console.log(replies[n - 1] ?? "嗯？"); // 真 Codex 会把回复打到 stdout
 if (a[1] !== "resume") { // 模拟 Codex 留下会话记录
@@ -47,7 +47,7 @@ if (E.FAKE_FP === "crash") { console.error("boom"); process.exit(1); }
 const results = [{ model: E.FAKE_FP, probability: +(E.FAKE_P || 0.91) }];
 if (E.FAKE_KNOWN !== "0") results.push({ model: "gpt-6.3-astra", probability: 0.05 });
 console.log(JSON.stringify({ analysis: { prediction: E.FAKE_FP, probability: E.FAKE_P === "null" ? null : +(E.FAKE_P || 0.91),
-  probability_status: E.FAKE_STATUS || "reference_calibrated", used_outputs: +(E.FAKE_USED || 3), results } }));
+  probability_status: E.FAKE_STATUS || "reference_calibrated", used_outputs: +(E.FAKE_USED || 3), replay: E.FAKE_REPLAY ? { references: [], pairs: [{ a: 1, b: 2, length: 300, edits: 3 }] } : null, results } }));
 `;
 
 const fake = (extra) => fs.writeFileSync(path.join(CASE, "fake.json"), JSON.stringify(extra));
@@ -574,4 +574,79 @@ test("没配 Key 时 API 通道给出明确错误", () => {
   iq(["set-api", "--preset", "openai", "--model", "gpt-6.3-astra"]);
   const r = iq(["check"]);
   assert.equal(r.json.verdict, "error"); assert.match(r.json.error, /set-key/);
+});
+
+// ---------- v0.5.4：报错说清楚、测正在用的模型、显示账号 ----------
+const login = (email) => fs.writeFileSync(path.join(CODEX_HOME, "auth.json"), JSON.stringify({ auth_mode: "chatgpt", OPENAI_API_KEY: null, tokens: { id_token: `x.${Buffer.from(JSON.stringify({ email, name: "Real Name" })).toString("base64url")}.y`, access_token: "ACCESS-SECRET", refresh_token: "REFRESH-SECRET" } }));
+function running(name, model, { ageSec = 0, source = "vscode", provider = "openai", pad = 0 } = {}) { // 模拟一个正在跑的任务
+  fs.mkdirSync(todayDir(), { recursive: true }); const p = path.join(todayDir(), `rollout-${name}.jsonl`);
+  const fakeLine = JSON.stringify({ type: "response_item", payload: { text: '{"type":"turn_context","payload":{"model":"evil-model"}}' } }); // 对话里出现同样的字，不能当真
+  fs.writeFileSync(p, [JSON.stringify({ type: "session_meta", payload: { cwd: "/work", source, model_provider: provider } }), JSON.stringify({ type: "turn_context", payload: { model: "gpt-old" } }),
+    JSON.stringify({ type: "turn_context", payload: { model } }), fakeLine, ...(pad ? [JSON.stringify({ type: "x", payload: "a".repeat(pad) })] : [])].join("\n") + "\n");
+  const t = Date.now() / 1000 - ageSec; fs.utimesSync(p, t, t); return p;
+}
+
+test("没测成时说清楚原因并附原文；额度、登录、模型问题第一次就提醒，其他等 3 次", { skip }, () => {
+  const cases = [
+    ["ERROR: You've hit your usage limit. Upgrade to Pro or try again at 5:00 PM.", "quota", /额度已达上限.*不代表降智.*原始报错：ERROR: You've hit your usage limit/, true],
+    ["WARN 401 Unauthorized from some plugin\nERROR: Quota exceeded. Check your plan and billing details.", "quota", /额度已达上限/, true],
+    ["ERROR: unexpected status 401 Unauthorized", "login", /重新登录/, true],
+    ["ERROR: Your access token could not be refreshed. Please log out and sign in again.", "login", /重新登录/, true],
+    ["ERROR: The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account.", "model", /用不了这个模型/, true],
+    ["ERROR: exceeded retry limit, last status: 429 Too Many Requests", "rate", /太频繁/, false],
+    ["ERROR: stream disconnected before completion", "network", /网络/, false],
+    ["ERROR: something brand new", "other", /Codex 调用失败。原始报错：ERROR: something brand new/, false],
+  ];
+  for (const [msg, kind, re, now] of cases) {
+    fs.rmSync(path.join(HOME_DIR, "state.json"), { force: true });
+    const r = iq(["check", ...M], { FAKE_CODEX_FAIL: msg });
+    assert.equal(r.json.verdict, "error"); assert.equal(r.json.errorKind, kind, msg); assert.match(r.json.summary, re);
+    assert.equal(state().alert?.kind, now ? "error" : undefined, msg);
+  }
+  const en = iq(["check", ...M, "--lang", "en"], { FAKE_CODEX_FAIL: cases[0][0] });
+  assert.match(en.json.summary, /^This check failed: Codex reports a usage limit.*does not mean GPT is degraded/); assert.doesNotMatch(en.json.summary, /[\u4e00-\u9fff]/);
+});
+
+test("报错原文里的邮箱和密钥会遮掉", { skip }, () => {
+  const r = iq(["check", ...M], { FAKE_CODEX_FAIL: "ERROR: account someone@example.com key sk-abcdefghijklmnop failed" });
+  assert.doesNotMatch(r.json.summary, /someone@example|sk-abcdef/);
+});
+
+test("优先测正在跑的任务用的模型；子代理、别的线路、对话里伪造的记录都不算；--model 最优先", { skip }, () => {
+  fs.writeFileSync(path.join(CODEX_HOME, "config.toml"), 'model = "gpt-config"\n');
+  const one = (...a) => { again(); return iq(["check", ...a], OK).json.model; };
+  assert.equal(one(), "gpt-config", "没有正在跑的任务时用配置");
+  running("a", "gpt-6.2-sol", { ageSec: 60, pad: 600000 }); assert.equal(one(), "gpt-6.2-sol", "记录离文件末尾很远也要找到");
+  running("b", "gpt-sub", { source: { subagent: "x" } }); running("c", "gpt-relay", { provider: "other" }); running("d", "bad name!", {});
+  assert.notEqual(one(), "gpt-sub"); running("d", "gpt-6.2-sol", { ageSec: 5 }); assert.equal(one(), "gpt-6.2-sol");
+  running("e", "gpt-6.3-astra", { ageSec: 1 }); assert.equal(one(), "gpt-6.3-astra", "测最近有动静的那个");
+  running("e", "gpt-6.3-astra", { ageSec: 3600 }); assert.equal(one(), "gpt-6.2-sol", "一小时没动静的不算在跑");
+  assert.equal(one("--model", "gpt-x"), "gpt-x");
+});
+
+test("一个模型正常，不会撤掉另一个模型的降智提醒；换了模型后 guard 不拦", { skip }, () => {
+  iq(["set", "--on-degraded", "pause"]);
+  const p = running("a", "gpt-6.3-astra"); iq(["check"], { FAKE_REPLIES: "[]", FAKE_FP: "gpt-5.6-luna" });
+  assert.equal(state().alert.kind, "degraded"); assert.equal(iq(["guard"]).json.pause, true);
+  fs.rmSync(p); running("b", "gpt-6.2-sol"); again(); iq(["check"], OK);
+  assert.equal(state().alert?.model, "gpt-6.3-astra"); assert.equal(iq(["guard"]).json.pause, false);
+  fs.rmSync(path.join(todayDir(), "rollout-b.jsonl")); running("a", "gpt-6.3-astra"); again(); iq(["check"], OK);
+  assert.equal(state().alert, null, "同一个模型通过了才撤");
+});
+
+test("显示打码后的登录账号；令牌、姓名、完整邮箱哪里都不出现；report 里没有账号；走中转时不显示", { skip }, () => {
+  login("somebody.long@example.com");
+  const r = iq(["check", ...M], { FAKE_CODEX_FAIL: "ERROR: You've hit your usage limit." });
+  assert.equal(r.json.account, "so***@example.com"); assert.match(r.json.summary, /当前是 so\*\*\*@example\.com/);
+  const st = iq(["status"]); assert.equal(st.json.account, "so***@example.com");
+  const all = r.stdout + st.stdout + fs.readFileSync(path.join(HOME_DIR, "log.jsonl"), "utf8") + fs.readFileSync(path.join(HOME_DIR, "state.json"), "utf8");
+  assert.doesNotMatch(all, /somebody|SECRET|Real Name/);
+  assert.equal(iq(["report"]).stdout.includes("***@"), false);
+  fs.writeFileSync(path.join(CODEX_HOME, "config.toml"), 'model_provider = "relay"\n'); assert.equal(iq(["status"]).json.account, null);
+  fs.writeFileSync(path.join(CODEX_HOME, "config.toml"), ""); fs.writeFileSync(path.join(CODEX_HOME, "auth.json"), "not json"); assert.equal(iq(["status"]).json.account, null);
+});
+
+test("指纹工具提示疑似重放旧回复 → 不下结论", { skip }, () => {
+  const r = iq(["check", ...M], { FAKE_REPLIES: "[]", FAKE_FP: "gpt-5.6-luna", FAKE_REPLAY: "1" });
+  assert.equal(r.json.verdict, "inconclusive"); assert.equal(state().alert ?? null, null);
 });

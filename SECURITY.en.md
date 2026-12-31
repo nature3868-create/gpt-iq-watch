@@ -20,11 +20,13 @@ It runs on your computer with your own permissions.
 | Calls the Codex CLI | Sends the probe from an empty temporary folder; all three rounds request a read-only sandbox |
 | Runs `npx lmfpd@<pinned version>` | Only when all three rounds miss, or when you ask for a fingerprint; npm install scripts are disabled |
 | Reads and writes `~/.gpt-iq-watch/` | Config, log, state, API key |
-| Reads the modification time and first 4 KB of recent files in `~/.codex/sessions` | To tell whether Codex is in use and to recognise its own test sessions |
+| Reads the modification time and first 4 KB of recent files in `~/.codex/sessions` | To tell whether Codex is in use, recognise its own test sessions and see which route a session uses |
+| Searches back from the end of active session files for the latest `turn_context` record | Takes only the model name, so it tests the model you are using. Conversation content passes through memory during the search but is not saved, shown or uploaded |
+| Reads `~/.codex/auth.json` | Takes only the sign-in email and masks it at once (such as `ab***@example.com`) to show which account was tested; for API key sign-in it only says so. Tokens and keys are never saved or shown. The masked email goes into the local log and the check result, so it appears in your Codex chat. The `report` output leaves it out |
 | Deletes its own test sessions | With `codex delete` (older versions: the file only). Only sessions whose working folder is inside the random temp folder created by this check (or by a previous one that crashed). The API channel deletes no sessions |
 | Goes online | Model requests; this repository's `latest.json` once a day; npm to download lmfpd; the new version when you run `update` or have auto-update on |
 
-It does **not** read or upload your conversations, upload logs, change your Codex configuration, trust hooks for you, or download and run new code of this project unless you ask.
+It does **not** save or upload your conversations, upload logs, change your Codex configuration, trust hooks for you, or download and run new code of this project unless you ask.
 
 ## Safeguards
 
